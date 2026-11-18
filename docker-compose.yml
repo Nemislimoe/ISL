@@ -1,0 +1,15 @@
+﻿services:
+  postgres:
+    image: postgres:17
+    container_name: isl-postgres
+    environment:
+      POSTGRES_DB: isl
+      POSTGRES_USER: isl
+      POSTGRES_PASSWORD: isl_dev_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - isl_pgdata:/var/lib/postgresql/data
+
+volumes:
+  isl_pgdata:
