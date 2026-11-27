@@ -42,6 +42,311 @@ namespace ISL.Infrastructure.Migrations
                     b.HasIndex("ParentId");
 
                     b.ToTable("Categories");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Дитячий світ"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Нерухомість"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "Авто"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Name = "Електроніка"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Name = "Дім і сад"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Name = "Мода і стиль"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Name = "Хобі та спорт"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Name = "Тварини"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Name = "Робота"
+                        },
+                        new
+                        {
+                            Id = 101,
+                            Name = "Коляски",
+                            ParentId = 1
+                        },
+                        new
+                        {
+                            Id = 102,
+                            Name = "Одяг",
+                            ParentId = 1
+                        },
+                        new
+                        {
+                            Id = 103,
+                            Name = "Іграшки",
+                            ParentId = 1
+                        },
+                        new
+                        {
+                            Id = 104,
+                            Name = "Дитяче харчування",
+                            ParentId = 1
+                        },
+                        new
+                        {
+                            Id = 105,
+                            Name = "Меблі",
+                            ParentId = 1
+                        },
+                        new
+                        {
+                            Id = 201,
+                            Name = "Квартири",
+                            ParentId = 2
+                        },
+                        new
+                        {
+                            Id = 202,
+                            Name = "Будинки",
+                            ParentId = 2
+                        },
+                        new
+                        {
+                            Id = 203,
+                            Name = "Оренда",
+                            ParentId = 2
+                        },
+                        new
+                        {
+                            Id = 204,
+                            Name = "Ділянки",
+                            ParentId = 2
+                        },
+                        new
+                        {
+                            Id = 205,
+                            Name = "Комерційна",
+                            ParentId = 2
+                        },
+                        new
+                        {
+                            Id = 301,
+                            Name = "Легкові",
+                            ParentId = 3
+                        },
+                        new
+                        {
+                            Id = 302,
+                            Name = "Вантажні",
+                            ParentId = 3
+                        },
+                        new
+                        {
+                            Id = 303,
+                            Name = "Мото",
+                            ParentId = 3
+                        },
+                        new
+                        {
+                            Id = 304,
+                            Name = "Запчастини",
+                            ParentId = 3
+                        },
+                        new
+                        {
+                            Id = 305,
+                            Name = "Аксесуари",
+                            ParentId = 3
+                        },
+                        new
+                        {
+                            Id = 401,
+                            Name = "Телефони",
+                            ParentId = 4
+                        },
+                        new
+                        {
+                            Id = 402,
+                            Name = "Ноутбуки",
+                            ParentId = 4
+                        },
+                        new
+                        {
+                            Id = 403,
+                            Name = "Побутова техніка",
+                            ParentId = 4
+                        },
+                        new
+                        {
+                            Id = 404,
+                            Name = "ТВ та аудіо",
+                            ParentId = 4
+                        },
+                        new
+                        {
+                            Id = 405,
+                            Name = "Ігри",
+                            ParentId = 4
+                        },
+                        new
+                        {
+                            Id = 501,
+                            Name = "Меблі",
+                            ParentId = 5
+                        },
+                        new
+                        {
+                            Id = 502,
+                            Name = "Інструменти",
+                            ParentId = 5
+                        },
+                        new
+                        {
+                            Id = 503,
+                            Name = "Освітлення",
+                            ParentId = 5
+                        },
+                        new
+                        {
+                            Id = 504,
+                            Name = "Рослини",
+                            ParentId = 5
+                        },
+                        new
+                        {
+                            Id = 505,
+                            Name = "Декор",
+                            ParentId = 5
+                        },
+                        new
+                        {
+                            Id = 601,
+                            Name = "Жіночий одяг",
+                            ParentId = 6
+                        },
+                        new
+                        {
+                            Id = 602,
+                            Name = "Чоловічий одяг",
+                            ParentId = 6
+                        },
+                        new
+                        {
+                            Id = 603,
+                            Name = "Взуття",
+                            ParentId = 6
+                        },
+                        new
+                        {
+                            Id = 604,
+                            Name = "Аксесуари",
+                            ParentId = 6
+                        },
+                        new
+                        {
+                            Id = 605,
+                            Name = "Краса",
+                            ParentId = 6
+                        },
+                        new
+                        {
+                            Id = 701,
+                            Name = "Велосипеди",
+                            ParentId = 7
+                        },
+                        new
+                        {
+                            Id = 702,
+                            Name = "Тренажери",
+                            ParentId = 7
+                        },
+                        new
+                        {
+                            Id = 703,
+                            Name = "Туризм",
+                            ParentId = 7
+                        },
+                        new
+                        {
+                            Id = 704,
+                            Name = "Музика",
+                            ParentId = 7
+                        },
+                        new
+                        {
+                            Id = 705,
+                            Name = "Книги",
+                            ParentId = 7
+                        },
+                        new
+                        {
+                            Id = 801,
+                            Name = "Собаки",
+                            ParentId = 8
+                        },
+                        new
+                        {
+                            Id = 802,
+                            Name = "Коти",
+                            ParentId = 8
+                        },
+                        new
+                        {
+                            Id = 803,
+                            Name = "Акваріуми",
+                            ParentId = 8
+                        },
+                        new
+                        {
+                            Id = 804,
+                            Name = "Товари для тварин",
+                            ParentId = 8
+                        },
+                        new
+                        {
+                            Id = 901,
+                            Name = "Вакансії",
+                            ParentId = 9
+                        },
+                        new
+                        {
+                            Id = 902,
+                            Name = "Резюме",
+                            ParentId = 9
+                        },
+                        new
+                        {
+                            Id = 903,
+                            Name = "Підробіток",
+                            ParentId = 9
+                        },
+                        new
+                        {
+                            Id = 904,
+                            Name = "Послуги",
+                            ParentId = 9
+                        });
                 });
 
             modelBuilder.Entity("ISL.Domain.Entities.Category", b =>
