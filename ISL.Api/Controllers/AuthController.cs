@@ -39,4 +39,19 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         return Ok();
     }
+    
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
+    {
+        var result = await authService.LoginAsync(request, ct);
+
+        if (!result.Succeeded)
+            return BadRequest(new { errors = result.Errors });
+
+        return Ok(new
+        {
+            accessToken = result.AccessToken,
+            refreshToken = result.RefreshToken
+        });
+    }
 }

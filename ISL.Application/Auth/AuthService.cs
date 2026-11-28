@@ -2,13 +2,16 @@
 using ISL.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ISL.Application.Auth;
 
 public class AuthService(
     UserManager<User> userManager,
     IAppDbContext db,
-    IEmailSender emailSender) : IAuthService
+    IEmailSender emailSender,
+    ITokenService tokenService,
+    IOptions<JwtOptions> jwtOptions) : IAuthService
 {
     private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ResendInterval = TimeSpan.FromSeconds(60);
@@ -128,6 +131,64 @@ public class AuthService(
         return AuthResult.Success(user.Id);
     }
 
+        public async Task<LoginResult> LoginAsync(LoginRequest request, CancellationToken ct = default)
+    {
+        const string invalid = "Невірний логін або пароль.";
+
+        if (string.IsNullOrWhiteSpace(request.Login) || string.IsNullOrWhiteSpace(request.Password))
+            return LoginResult.Failure(invalid);
+
+        var login = request.Login.Trim();
+        User? user;
+        if (login.Contains('@'))
+        {
+            user = await userManager.FindByEmailAsync(login);
+        }
+        else
+        {
+            var phone = PhoneNormalizer.Normalize(login);
+            user = phone is null
+                ? null
+                : await db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
+        }
+
+        if (user is null)
+            return LoginResult.Failure(invalid);
+
+        if (await userManager.IsLockedOutAsync(user))
+            return LoginResult.Failure("Забагато невдалих спроб. Спробуйте пізніше.");
+
+        if (!await userManager.CheckPasswordAsync(user, request.Password))
+        {
+            await userManager.AccessFailedAsync(user);
+            return LoginResult.Failure(invalid);
+        }
+
+        if (!user.EmailConfirmed)
+            return LoginResult.Failure("Підтвердіть email перед входом.");
+
+        await userManager.ResetAccessFailedCountAsync(user);
+
+        var roles = await userManager.GetRolesAsync(user);
+        var accessToken = tokenService.CreateAccessToken(user, roles);
+
+        var refreshToken = RefreshTokenHelper.Generate();
+        var lifetimeDays = request.RememberMe ? jwtOptions.Value.RefreshTokenDays : 1;
+        var now = DateTime.UtcNow;
+
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = RefreshTokenHelper.Hash(refreshToken),
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(lifetimeDays)
+        });
+        await db.SaveChangesAsync(ct);
+
+        return LoginResult.Success(accessToken, refreshToken);
+    }
+        
     private async Task SendNewCodeAsync(User user, CancellationToken ct)
     {
         // попередні коди стають недійсними
