@@ -17,4 +17,26 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         return Ok(new { userId = result.UserId });
     }
+
+    [HttpPost("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request, CancellationToken ct)
+    {
+        var result = await authService.ConfirmEmailAsync(request, ct);
+
+        if (!result.Succeeded)
+            return BadRequest(new { errors = result.Errors });
+
+        return Ok(new { userId = result.UserId });
+    }
+
+    [HttpPost("resend-code")]
+    public async Task<IActionResult> ResendCode(ResendCodeRequest request, CancellationToken ct)
+    {
+        var result = await authService.ResendCodeAsync(request, ct);
+
+        if (!result.Succeeded)
+            return BadRequest(new { errors = result.Errors });
+
+        return Ok();
+    }
 }

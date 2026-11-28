@@ -1,10 +1,19 @@
-﻿using ISL.Domain.Entities;
+﻿using ISL.Application.Abstractions;
+using ISL.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace ISL.Application.Auth;
 
-public class AuthService(UserManager<User> userManager) : IAuthService
+public class AuthService(
+    UserManager<User> userManager,
+    IAppDbContext db,
+    IEmailSender emailSender) : IAuthService
 {
+    private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ResendInterval = TimeSpan.FromSeconds(60);
+    private const int MaxFailedAttempts = 5;
+
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         var errors = new List<string>();
@@ -49,6 +58,102 @@ public class AuthService(UserManager<User> userManager) : IAuthService
         if (!result.Succeeded)
             return AuthResult.Failure(result.Errors.Select(e => e.Description).ToArray());
 
+        await SendNewCodeAsync(user, ct);
+
         return AuthResult.Success(user.Id);
+    }
+
+    public async Task<AuthResult> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken ct = default)
+    {
+        const string invalid = "Невірний або прострочений код.";
+
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Code))
+            return AuthResult.Failure(invalid);
+
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null)
+            return AuthResult.Failure(invalid);
+
+        if (user.EmailConfirmed)
+            return AuthResult.Failure("Email уже підтверджено.");
+
+        var now = DateTime.UtcNow;
+        var code = await db.EmailVerificationCodes
+            .Where(c => c.UserId == user.Id && !c.IsUsed && c.ExpiresAt > now)
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (code is null || code.FailedAttempts >= MaxFailedAttempts)
+            return AuthResult.Failure(invalid);
+
+        if (!VerificationCodeHelper.Verify(user.Id, request.Code.Trim(), code.CodeHash))
+        {
+            code.FailedAttempts++;
+            await db.SaveChangesAsync(ct);
+            return AuthResult.Failure(invalid);
+        }
+
+        code.IsUsed = true;
+        await db.SaveChangesAsync(ct);
+
+        user.EmailConfirmed = true;
+        var update = await userManager.UpdateAsync(user);
+        if (!update.Succeeded)
+            return AuthResult.Failure(update.Errors.Select(e => e.Description).ToArray());
+
+        return AuthResult.Success(user.Id);
+    }
+
+    public async Task<AuthResult> ResendCodeAsync(ResendCodeRequest request, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email))
+            return AuthResult.Failure("Вкажіть email.");
+
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+
+        // Не розкриваємо, чи існує такий email: для неіснуючого або вже підтвердженого
+        // повертаємо той самий успіх, але нічого не надсилаємо.
+        if (user is null || user.EmailConfirmed)
+            return AuthResult.Success(user?.Id ?? Guid.Empty);
+
+        var last = await db.EmailVerificationCodes
+            .Where(c => c.UserId == user.Id)
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (last is not null && DateTime.UtcNow - last.CreatedAt < ResendInterval)
+            return AuthResult.Failure("Зачекайте хвилину перед повторним надсиланням коду.");
+
+        await SendNewCodeAsync(user, ct);
+        return AuthResult.Success(user.Id);
+    }
+
+    private async Task SendNewCodeAsync(User user, CancellationToken ct)
+    {
+        // попередні коди стають недійсними
+        var oldCodes = await db.EmailVerificationCodes
+            .Where(c => c.UserId == user.Id && !c.IsUsed)
+            .ToListAsync(ct);
+        foreach (var old in oldCodes)
+            old.IsUsed = true;
+
+        var plainCode = VerificationCodeHelper.Generate();
+        var now = DateTime.UtcNow;
+
+        db.EmailVerificationCodes.Add(new EmailVerificationCode
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            CodeHash = VerificationCodeHelper.Hash(user.Id, plainCode),
+            CreatedAt = now,
+            ExpiresAt = now + CodeLifetime
+        });
+        await db.SaveChangesAsync(ct);
+
+        await emailSender.SendAsync(
+            user.Email!,
+            "Код підтвердження ISL",
+            $"Ваш код підтвердження: {plainCode}. Він діє 10 хвилин.",
+            ct);
     }
 }
