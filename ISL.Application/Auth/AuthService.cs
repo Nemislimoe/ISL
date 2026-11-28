@@ -188,7 +188,80 @@ public class AuthService(
 
         return LoginResult.Success(accessToken, refreshToken);
     }
-        
+    
+        public async Task<LoginResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+    {
+        const string invalid = "Недійсний refresh-токен.";
+
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+            return LoginResult.Failure(invalid);
+
+        var hash = RefreshTokenHelper.Hash(request.RefreshToken.Trim());
+        var stored = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
+
+        if (stored is null)
+            return LoginResult.Failure(invalid);
+
+        var now = DateTime.UtcNow;
+
+        // Повторне використання вже погашеного токена: відкликаємо всі активні токени користувача.
+        if (stored.RevokedAt is not null)
+        {
+            var active = await db.RefreshTokens
+                .Where(t => t.UserId == stored.UserId && t.RevokedAt == null)
+                .ToListAsync(ct);
+            foreach (var t in active)
+                t.RevokedAt = now;
+            await db.SaveChangesAsync(ct);
+            return LoginResult.Failure(invalid);
+        }
+
+        if (stored.ExpiresAt <= now)
+            return LoginResult.Failure(invalid);
+
+        var user = await userManager.FindByIdAsync(stored.UserId.ToString());
+        if (user is null)
+            return LoginResult.Failure(invalid);
+
+        var roles = await userManager.GetRolesAsync(user);
+        var accessToken = tokenService.CreateAccessToken(user, roles);
+
+        var newRefresh = RefreshTokenHelper.Generate();
+        var newEntity = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = RefreshTokenHelper.Hash(newRefresh),
+            CreatedAt = now,
+            // той самий строк життя, що й у старого токена
+            ExpiresAt = now + (stored.ExpiresAt - stored.CreatedAt)
+        };
+
+        stored.RevokedAt = now;
+        stored.ReplacedByTokenId = newEntity.Id;
+        db.RefreshTokens.Add(newEntity);
+        await db.SaveChangesAsync(ct);
+
+        return LoginResult.Success(accessToken, newRefresh);
+    }
+
+    public async Task<AuthResult> LogoutAsync(RefreshRequest request, CancellationToken ct = default)
+    {
+        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            var hash = RefreshTokenHelper.Hash(request.RefreshToken.Trim());
+            var stored = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
+
+            if (stored is not null && stored.RevokedAt is null)
+            {
+                stored.RevokedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        return AuthResult.Success(Guid.Empty);
+    }
+    
     private async Task SendNewCodeAsync(User user, CancellationToken ct)
     {
         // попередні коди стають недійсними

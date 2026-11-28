@@ -54,4 +54,26 @@ public class AuthController(IAuthService authService) : ControllerBase
             refreshToken = result.RefreshToken
         });
     }
+    
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh(RefreshRequest request, CancellationToken ct)
+    {
+        var result = await authService.RefreshAsync(request, ct);
+
+        if (!result.Succeeded)
+            return BadRequest(new { errors = result.Errors });
+
+        return Ok(new
+        {
+            accessToken = result.AccessToken,
+            refreshToken = result.RefreshToken
+        });
+    }
+
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(RefreshRequest request, CancellationToken ct)
+    {
+        await authService.LogoutAsync(request, ct);
+        return Ok();
+    }
 }
