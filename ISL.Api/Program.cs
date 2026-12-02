@@ -39,6 +39,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+await RoleSeeder.SeedAsync(app.Services);
 
 if (app.Environment.IsDevelopment()) {
 

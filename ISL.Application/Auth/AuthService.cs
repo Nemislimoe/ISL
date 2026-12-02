@@ -61,6 +61,8 @@ public class AuthService(
         if (!result.Succeeded)
             return AuthResult.Failure(result.Errors.Select(e => e.Description).ToArray());
 
+        await userManager.AddToRoleAsync(user, "User");
+
         await SendNewCodeAsync(user, ct);
 
         return AuthResult.Success(user.Id);
@@ -131,7 +133,7 @@ public class AuthService(
         return AuthResult.Success(user.Id);
     }
 
-        public async Task<LoginResult> LoginAsync(LoginRequest request, CancellationToken ct = default)
+    public async Task<LoginResult> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
         const string invalid = "Невірний логін або пароль.";
 
@@ -188,8 +190,8 @@ public class AuthService(
 
         return LoginResult.Success(accessToken, refreshToken);
     }
-    
-        public async Task<LoginResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+
+    public async Task<LoginResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
     {
         const string invalid = "Недійсний refresh-токен.";
 
@@ -261,7 +263,7 @@ public class AuthService(
 
         return AuthResult.Success(Guid.Empty);
     }
-    
+
     private async Task SendNewCodeAsync(User user, CancellationToken ct)
     {
         // попередні коди стають недійсними
