@@ -4,6 +4,7 @@ public enum ListingError
 {
     None,
     NotFound,
+    NotEditable,
     CategoryNotFound,
     CategoryNotLeaf,
     ValidationFailed

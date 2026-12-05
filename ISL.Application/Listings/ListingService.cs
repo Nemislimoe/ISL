@@ -23,49 +23,47 @@ public class ListingService : IListingService
 
     public async Task<ListingResult> CreateDraftAsync(Guid sellerId, SaveListingRequest request, CancellationToken ct = default)
     {
-        var errors = Validate(request);
-        if (errors.Count > 0)
-            return ListingResult.Fail(ListingError.ValidationFailed, errors);
-
-        var categoryExists = await _db.Categories.AnyAsync(c => c.Id == request.CategoryId, ct);
-        if (!categoryExists)
-            return ListingResult.Fail(ListingError.CategoryNotFound);
-
-        var hasChildren = await _db.Categories.AnyAsync(c => c.ParentId == request.CategoryId, ct);
-        if (hasChildren)
-            return ListingResult.Fail(ListingError.CategoryNotLeaf);
-
-        var city = request.City?.Trim();
-        if (string.IsNullOrEmpty(city))
-        {
-            city = await _db.Users
-                .Where(u => u.Id == sellerId)
-                .Select(u => u.City)
-                .FirstOrDefaultAsync(ct);
-        }
+        var error = await CheckRequestAsync(request, ct);
+        if (error is not null)
+            return error;
 
         var now = DateTime.UtcNow;
         var listing = new Listing
         {
             Id = Guid.NewGuid(),
             SellerId = sellerId,
-            CategoryId = request.CategoryId,
-            Title = request.Title?.Trim() ?? string.Empty,
-            Description = request.Description?.Trim() ?? string.Empty,
-            Condition = request.Condition,
-            IsNegotiable = request.IsNegotiable,
-            Price = request.IsNegotiable ? null : request.Price,
-            AcceptsExchange = request.AcceptsExchange,
-            City = city ?? string.Empty,
-            DeliveryAvailable = request.DeliveryAvailable,
-            SafeDealAvailable = request.SafeDealAvailable,
-            Attributes = CleanAttributes(request.Attributes),
             Status = ListingStatus.Draft,
             CreatedAt = now,
             UpdatedAt = now
         };
 
+        await ApplyAsync(listing, request, ct);
+
         _db.Listings.Add(listing);
+        await _db.SaveChangesAsync(ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+
+    public async Task<ListingResult> UpdateAsync(Guid sellerId, Guid listingId, SaveListingRequest request, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
+
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status is not (ListingStatus.Draft or ListingStatus.Published))
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        var error = await CheckRequestAsync(request, ct);
+        if (error is not null)
+            return error;
+
+        await ApplyAsync(listing, request, ct);
+        listing.UpdatedAt = DateTime.UtcNow;
+
         await _db.SaveChangesAsync(ct);
 
         return ListingResult.Ok(ToDto(listing));
@@ -79,6 +77,49 @@ public class ListingService : IListingService
             .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
 
         return listing is null ? null : ToDto(listing);
+    }
+
+    // перевірка запиту: поля та категорія (повертає null, якщо все гаразд)
+    private async Task<ListingResult?> CheckRequestAsync(SaveListingRequest request, CancellationToken ct)
+    {
+        var errors = Validate(request);
+        if (errors.Count > 0)
+            return ListingResult.Fail(ListingError.ValidationFailed, errors);
+
+        var categoryExists = await _db.Categories.AnyAsync(c => c.Id == request.CategoryId, ct);
+        if (!categoryExists)
+            return ListingResult.Fail(ListingError.CategoryNotFound);
+
+        var hasChildren = await _db.Categories.AnyAsync(c => c.ParentId == request.CategoryId, ct);
+        if (hasChildren)
+            return ListingResult.Fail(ListingError.CategoryNotLeaf);
+
+        return null;
+    }
+
+    // переносить поля запиту в оголошення; порожнє місто береться з профілю продавця
+    private async Task ApplyAsync(Listing listing, SaveListingRequest request, CancellationToken ct)
+    {
+        var city = request.City?.Trim();
+        if (string.IsNullOrEmpty(city))
+        {
+            city = await _db.Users
+                .Where(u => u.Id == listing.SellerId)
+                .Select(u => u.City)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        listing.CategoryId = request.CategoryId;
+        listing.Title = request.Title?.Trim() ?? string.Empty;
+        listing.Description = request.Description?.Trim() ?? string.Empty;
+        listing.Condition = request.Condition;
+        listing.IsNegotiable = request.IsNegotiable;
+        listing.Price = request.IsNegotiable ? null : request.Price;
+        listing.AcceptsExchange = request.AcceptsExchange;
+        listing.City = city ?? string.Empty;
+        listing.DeliveryAvailable = request.DeliveryAvailable;
+        listing.SafeDealAvailable = request.SafeDealAvailable;
+        listing.Attributes = CleanAttributes(request.Attributes);
     }
 
     private static List<string> Validate(SaveListingRequest request)

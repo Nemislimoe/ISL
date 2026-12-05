@@ -49,4 +49,23 @@ public class MyListingsController : ControllerBase
         var sub = User.FindFirst("sub")?.Value;
         return Guid.TryParse(sub, out userId);
     }
+    
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, SaveListingRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.UpdateAsync(userId, id, request, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            ListingError.NotEditable => Conflict(new { errors = new[] { "Це оголошення не можна редагувати." } }),
+            ListingError.CategoryNotFound => BadRequest(new { errors = new[] { "Категорію не знайдено." } }),
+            ListingError.CategoryNotLeaf => BadRequest(new { errors = new[] { "Оберіть підкатегорію." } }),
+            _ => BadRequest(new { errors = result.Errors })
+        };
+    }
 }
