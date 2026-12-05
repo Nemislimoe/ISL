@@ -33,7 +33,7 @@ public class MyListingsController : ControllerBase
 
         return Ok(result);
     }
-    
+
     [HttpPost]
     public async Task<IActionResult> Create(SaveListingRequest request, CancellationToken ct)
     {
@@ -94,6 +94,39 @@ public class MyListingsController : ControllerBase
             ListingError.None => Ok(result.Listing),
             ListingError.NotFound => NotFound(),
             ListingError.NotEditable => Conflict(new { errors = new[] { "Опублікувати можна лише чернетку." } }),
+            _ => BadRequest(new { errors = result.Errors })
+        };
+    }
+
+    [HttpPost("{id:guid}/deactivate")]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.DeactivateAsync(userId, id, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            _ => Conflict(new { errors = new[] { "Деактивувати можна лише активне оголошення." } })
+        };
+    }
+
+    [HttpPost("{id:guid}/activate")]
+    public async Task<IActionResult> Activate(Guid id, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.ActivateAsync(userId, id, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            ListingError.NotEditable => Conflict(new { errors = new[] { "Активувати можна лише деактивоване оголошення." } }),
             _ => BadRequest(new { errors = result.Errors })
         };
     }

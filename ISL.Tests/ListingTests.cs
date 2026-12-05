@@ -849,4 +849,121 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
+    
+        [Fact]
+    public async Task Deactivate_Published_ReturnsArchivedAndMovesToInactiveTab()
+    {
+        var client = await CreateAuthorizedClientAsync("listing45@example.com", "+380501160045");
+        var id = await CreatePublishedAsync(client, "Коляска");
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/deactivate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("status").GetString().ShouldBe("Archived");
+
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/me/listings");
+        list.GetProperty("counts").GetProperty("active").GetInt32().ShouldBe(0);
+        list.GetProperty("counts").GetProperty("inactive").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Deactivate_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync($"/api/me/listings/{Guid.NewGuid()}/deactivate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Deactivate_OtherUsersListing_ReturnsNotFound()
+    {
+        var owner = await CreateAuthorizedClientAsync("listing46@example.com", "+380501160046");
+        var other = await CreateAuthorizedClientAsync("listing47@example.com", "+380501160047");
+        var id = await CreatePublishedAsync(owner, "Коляска");
+
+        var response = await other.PostAsync($"/api/me/listings/{id}/deactivate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Deactivate_Draft_ReturnsConflict()
+    {
+        var client = await CreateAuthorizedClientAsync("listing48@example.com", "+380501160048");
+        var id = await CreateDraftAsync(client);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/deactivate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Activate_Archived_ReturnsPublishedAndKeepsPublishedAt()
+    {
+        var client = await CreateAuthorizedClientAsync("listing49@example.com", "+380501160049");
+        var id = await CreatePublishedAsync(client, "Коляска");
+
+        var before = await client.GetFromJsonAsync<JsonElement>($"/api/me/listings/{id}");
+        var publishedAt = before.GetProperty("publishedAt").GetDateTime();
+
+        (await client.PostAsync($"/api/me/listings/{id}/deactivate", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/activate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("status").GetString().ShouldBe("Published");
+        json.GetProperty("publishedAt").GetDateTime().ShouldBe(publishedAt);
+    }
+
+    [Fact]
+    public async Task Activate_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync($"/api/me/listings/{Guid.NewGuid()}/activate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Activate_OtherUsersListing_ReturnsNotFound()
+    {
+        var owner = await CreateAuthorizedClientAsync("listing50@example.com", "+380501160050");
+        var other = await CreateAuthorizedClientAsync("listing51@example.com", "+380501160051");
+        var id = await CreatePublishedAsync(owner, "Коляска");
+        (await owner.PostAsync($"/api/me/listings/{id}/deactivate", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await other.PostAsync($"/api/me/listings/{id}/activate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Activate_Published_ReturnsConflict()
+    {
+        var client = await CreateAuthorizedClientAsync("listing52@example.com", "+380501160052");
+        var id = await CreatePublishedAsync(client, "Коляска");
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/activate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Activate_IncompleteArchived_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing53@example.com", "+380501160053");
+        var id = await CreateDraftAsync(client);
+        await SetStatusAsync(id, ListingStatus.Archived);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/activate", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("errors").GetArrayLength().ShouldBeGreaterThan(0);
+    }
 }

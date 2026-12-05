@@ -111,6 +111,52 @@ public class ListingService : IListingService
         return ListingResult.Ok(ToDto(listing));
     }
 
+    public async Task<ListingResult> DeactivateAsync(Guid sellerId, Guid listingId, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
+
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status != ListingStatus.Published)
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        listing.Status = ListingStatus.Archived;
+        listing.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync(ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+
+    public async Task<ListingResult> ActivateAsync(Guid sellerId, Guid listingId, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
+
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status != ListingStatus.Archived)
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        var errors = CheckComplete(listing);
+        if (errors.Count > 0)
+            return ListingResult.Fail(ListingError.ValidationFailed, errors);
+
+        var now = DateTime.UtcNow;
+        listing.Status = ListingStatus.Published;
+        listing.PublishedAt ??= now;
+        listing.UpdatedAt = now;
+
+        await _db.SaveChangesAsync(ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+
     public async Task<ListingResult> AddImageAsync(Guid sellerId, Guid listingId, Stream content, long length, CancellationToken ct = default)
     {
         var listing = await _db.Listings
@@ -164,9 +210,6 @@ public class ListingService : IListingService
         };
 
         _db.ListingImages.Add(image);
-        _db.ListingImages.Add(image);
-        listing.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
         listing.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
@@ -220,8 +263,8 @@ public class ListingService : IListingService
 
         return listing is null ? null : ToDto(listing);
     }
-    
-        public async Task<MyListingsPageDto> GetMineListAsync(Guid sellerId, ListingTab tab, string? search, int page, int pageSize, CancellationToken ct = default)
+
+    public async Task<MyListingsPageDto> GetMineListAsync(Guid sellerId, ListingTab tab, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
