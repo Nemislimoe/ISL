@@ -686,4 +686,167 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
+    
+        private async Task SetStatusAsync(Guid listingId, ListingStatus status)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var listing = await db.Listings.SingleAsync(l => l.Id == listingId);
+        listing.Status = status;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<Guid> CreatePublishedAsync(HttpClient client, string title)
+    {
+        var created = await client.PostAsJsonAsync("/api/me/listings", new
+        {
+            categoryId = LeafCategoryId,
+            title,
+            condition = "Used",
+            price = 1500,
+            city = "Київ"
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await UploadPngAsync(client, id);
+
+        var published = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+        published.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return id;
+    }
+
+    // продавець: 1 опубліковане, 1 чернетка, 1 архівне, 1 продане
+    private async Task<HttpClient> CreateSellerWithMixedListingsAsync(string email, string phone)
+    {
+        var client = await CreateAuthorizedClientAsync(email, phone);
+
+        await CreatePublishedAsync(client, "Коляска");
+        await CreateDraftAsync(client);
+
+        var archivedId = await CreateDraftAsync(client);
+        await SetStatusAsync(archivedId, ListingStatus.Archived);
+
+        var soldId = await CreateDraftAsync(client);
+        await SetStatusAsync(soldId, ListingStatus.Sold);
+
+        return client;
+    }
+
+    [Fact]
+    public async Task List_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/me/listings");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task List_Default_ReturnsActiveWithCounts()
+    {
+        var client = await CreateSellerWithMixedListingsAsync("listing37@example.com", "+380501160037");
+
+        var response = await client.GetAsync("/api/me/listings");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("total").GetInt32().ShouldBe(1);
+        json.GetProperty("page").GetInt32().ShouldBe(1);
+
+        var items = json.GetProperty("items");
+        items.GetArrayLength().ShouldBe(1);
+        items[0].GetProperty("status").GetString().ShouldBe("Published");
+        items[0].GetProperty("title").GetString().ShouldBe("Коляска");
+        items[0].GetProperty("mainImageUrl").GetString()!.ShouldStartWith("/uploads/listings/");
+
+        var counts = json.GetProperty("counts");
+        counts.GetProperty("active").GetInt32().ShouldBe(1);
+        counts.GetProperty("inactive").GetInt32().ShouldBe(2);
+        counts.GetProperty("sold").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task List_InactiveTab_ReturnsDraftsAndArchived()
+    {
+        var client = await CreateSellerWithMixedListingsAsync("listing38@example.com", "+380501160038");
+
+        var json = await client.GetFromJsonAsync<JsonElement>("/api/me/listings?tab=inactive");
+
+        json.GetProperty("total").GetInt32().ShouldBe(2);
+        var statuses = json.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("status").GetString())
+            .ToList();
+        statuses.ShouldBe(new[] { "Draft", "Archived" }, ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task List_SoldTab_ReturnsSoldOnly()
+    {
+        var client = await CreateSellerWithMixedListingsAsync("listing39@example.com", "+380501160039");
+
+        var json = await client.GetFromJsonAsync<JsonElement>("/api/me/listings?tab=sold");
+
+        json.GetProperty("total").GetInt32().ShouldBe(1);
+        json.GetProperty("items")[0].GetProperty("status").GetString().ShouldBe("Sold");
+    }
+
+    [Fact]
+    public async Task List_Search_IsCaseInsensitiveAndDoesNotAffectCounts()
+    {
+        var client = await CreateAuthorizedClientAsync("listing40@example.com", "+380501160040");
+        await CreatePublishedAsync(client, "Велосипед гірський");
+        await CreatePublishedAsync(client, "Шолом");
+
+        var json = await client.GetFromJsonAsync<JsonElement>("/api/me/listings?search=ВЕЛОСИПЕД");
+
+        json.GetProperty("total").GetInt32().ShouldBe(1);
+        json.GetProperty("items")[0].GetProperty("title").GetString().ShouldBe("Велосипед гірський");
+        json.GetProperty("counts").GetProperty("active").GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task List_OtherUser_SeesNothing()
+    {
+        await CreateSellerWithMixedListingsAsync("listing41@example.com", "+380501160041");
+        var other = await CreateAuthorizedClientAsync("listing42@example.com", "+380501160042");
+
+        var json = await other.GetFromJsonAsync<JsonElement>("/api/me/listings");
+
+        json.GetProperty("total").GetInt32().ShouldBe(0);
+        json.GetProperty("items").GetArrayLength().ShouldBe(0);
+        var counts = json.GetProperty("counts");
+        counts.GetProperty("active").GetInt32().ShouldBe(0);
+        counts.GetProperty("inactive").GetInt32().ShouldBe(0);
+        counts.GetProperty("sold").GetInt32().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task List_Paging_ReturnsRequestedPageAndClampsPageSize()
+    {
+        var client = await CreateAuthorizedClientAsync("listing43@example.com", "+380501160043");
+        await CreateDraftAsync(client);
+        await CreateDraftAsync(client);
+        await CreateDraftAsync(client);
+
+        var second = await client.GetFromJsonAsync<JsonElement>("/api/me/listings?tab=inactive&page=2&pageSize=2");
+        second.GetProperty("total").GetInt32().ShouldBe(3);
+        second.GetProperty("items").GetArrayLength().ShouldBe(1);
+
+        var clamped = await client.GetFromJsonAsync<JsonElement>("/api/me/listings?tab=inactive&pageSize=1000");
+        clamped.GetProperty("pageSize").GetInt32().ShouldBe(50);
+        clamped.GetProperty("items").GetArrayLength().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task List_UnknownTab_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing44@example.com", "+380501160044");
+
+        var response = await client.GetAsync("/api/me/listings?tab=unknown");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
 }

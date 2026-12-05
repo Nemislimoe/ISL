@@ -10,4 +10,5 @@ public interface IListingService
     Task<ListingResult> DeleteImageAsync(Guid sellerId, Guid listingId, Guid imageId, CancellationToken ct = default);
 
     Task<ListingDto?> GetMineAsync(Guid sellerId, Guid listingId, CancellationToken ct = default);
+    Task<MyListingsPageDto> GetMineListAsync(Guid sellerId, ListingTab tab, string? search, int page, int pageSize, CancellationToken ct = default);
 }

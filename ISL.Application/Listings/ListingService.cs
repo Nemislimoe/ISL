@@ -17,6 +17,7 @@ public class ListingService : IListingService
     private const int MaxImages = 10;
     private const long MaxImageBytes = 10 * 1024 * 1024;
     private const string ImageFolder = "listings";
+    private const int MaxPageSize = 50;
 
     private readonly IAppDbContext _db;
     private readonly IFileStorage _storage;
@@ -218,6 +219,63 @@ public class ListingService : IListingService
             .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
 
         return listing is null ? null : ToDto(listing);
+    }
+    
+        public async Task<MyListingsPageDto> GetMineListAsync(Guid sellerId, ListingTab tab, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        var mine = _db.Listings.AsNoTracking().Where(l => l.SellerId == sellerId);
+
+        // лічильники вкладок не залежать від пошуку
+        var byStatus = await mine
+            .GroupBy(l => l.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        int CountOf(params ListingStatus[] statuses) =>
+            byStatus.Where(x => statuses.Contains(x.Status)).Sum(x => x.Count);
+
+        var counts = new ListingCountsDto(
+            CountOf(ListingStatus.Published),
+            CountOf(ListingStatus.Draft, ListingStatus.Archived),
+            CountOf(ListingStatus.Sold));
+
+        IQueryable<Listing> query = tab switch
+        {
+            ListingTab.Active => mine.Where(l => l.Status == ListingStatus.Published),
+            ListingTab.Sold => mine.Where(l => l.Status == ListingStatus.Sold),
+            _ => mine.Where(l => l.Status == ListingStatus.Draft || l.Status == ListingStatus.Archived)
+        };
+
+        var term = search?.Trim();
+        if (!string.IsNullOrEmpty(term))
+        {
+            var lower = term.ToLower();
+            query = query.Where(l => l.Title.ToLower().Contains(lower));
+        }
+
+        var total = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(l => l.UpdatedAt)
+            .ThenBy(l => l.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new MyListingItemDto(
+                l.Id,
+                l.Title,
+                l.Price,
+                l.IsNegotiable,
+                l.Status,
+                l.City,
+                l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+                l.PublishedAt,
+                l.UpdatedAt))
+            .ToListAsync(ct);
+
+        return new MyListingsPageDto(items, total, page, pageSize, counts);
     }
 
     // перевірка запиту: поля та категорія (повертає null, якщо все гаразд)

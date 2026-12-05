@@ -18,6 +18,22 @@ public class MyListingsController : ControllerBase
         _listingService = listingService;
     }
 
+    [HttpGet]
+    public async Task<IActionResult> List(
+        [FromQuery] ListingTab tab = ListingTab.Active,
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.GetMineListAsync(userId, tab, search, page, pageSize, ct);
+
+        return Ok(result);
+    }
+    
     [HttpPost]
     public async Task<IActionResult> Create(SaveListingRequest request, CancellationToken ct)
     {
