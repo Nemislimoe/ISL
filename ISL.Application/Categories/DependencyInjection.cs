@@ -1,5 +1,6 @@
 ﻿using ISL.Application.Auth;
 using ISL.Application.Categories;
+using ISL.Application.Listings;
 using ISL.Application.Profile;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<IListingService, ListingService>();
 
         return services;
     }

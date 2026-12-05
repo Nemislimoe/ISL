@@ -1,0 +1,8 @@
+﻿namespace ISL.Application.Listings;
+
+public interface IListingService
+{
+    Task<ListingResult> CreateDraftAsync(Guid sellerId, SaveListingRequest request, CancellationToken ct = default);
+
+    Task<ListingDto?> GetMineAsync(Guid sellerId, Guid listingId, CancellationToken ct = default);
+}

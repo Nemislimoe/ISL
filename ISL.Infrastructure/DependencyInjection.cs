@@ -8,6 +8,7 @@ using ISL.Infrastructure.Email;
 using ISL.Application.Auth;
 using ISL.Infrastructure.Auth;
 using ISL.Infrastructure.Storage;
+using Npgsql;
 
 namespace ISL.Infrastructure;
 
@@ -16,8 +17,16 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("Default")));
+        services.AddSingleton(sp =>
+        {
+            var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Default");
+            var builder = new NpgsqlDataSourceBuilder(connectionString);
+            builder.EnableDynamicJson();
+            return builder.Build();
+        });
+
+        services.AddDbContext<AppDbContext>((sp, options) =>
+            options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddScoped<IEmailSender, ConsoleEmailSender>();
