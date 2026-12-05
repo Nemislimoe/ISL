@@ -452,4 +452,103 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
+    
+        private static async Task<JsonElement> UploadPngAsync(HttpClient client, Guid listingId)
+    {
+        var response = await client.PostAsync($"/api/me/listings/{listingId}/images",
+            FileContent(PngBytes(100), "a.png"));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [Fact]
+    public async Task DeleteImage_FirstOfThree_ReordersAndRemovesFile()
+    {
+        var client = await CreateAuthorizedClientAsync("listing24@example.com", "+380501160024");
+        var id = await CreateDraftAsync(client);
+
+        await UploadPngAsync(client, id);
+        await UploadPngAsync(client, id);
+        var withThree = await UploadPngAsync(client, id);
+
+        var images = withThree.GetProperty("images");
+        images.GetArrayLength().ShouldBe(3);
+        var removedId = images[0].GetProperty("id").GetGuid();
+        var removedUrl = images[0].GetProperty("url").GetString()!;
+        var secondId = images[1].GetProperty("id").GetGuid();
+        var thirdId = images[2].GetProperty("id").GetGuid();
+        var secondUrl = images[1].GetProperty("url").GetString()!;
+
+        var response = await client.DeleteAsync($"/api/me/listings/{id}/images/{removedId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var rest = json.GetProperty("images");
+        rest.GetArrayLength().ShouldBe(2);
+        rest[0].GetProperty("id").GetGuid().ShouldBe(secondId);
+        rest[0].GetProperty("sortOrder").GetInt32().ShouldBe(0);
+        rest[1].GetProperty("id").GetGuid().ShouldBe(thirdId);
+        rest[1].GetProperty("sortOrder").GetInt32().ShouldBe(1);
+
+        var anonymous = factory.CreateClient();
+        (await anonymous.GetAsync(removedUrl)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync(secondUrl)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task DeleteImage_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.DeleteAsync($"/api/me/listings/{Guid.NewGuid()}/images/{Guid.NewGuid()}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task DeleteImage_OtherUsersListing_ReturnsNotFound()
+    {
+        var owner = await CreateAuthorizedClientAsync("listing25@example.com", "+380501160025");
+        var other = await CreateAuthorizedClientAsync("listing26@example.com", "+380501160026");
+        var id = await CreateDraftAsync(owner);
+        var withImage = await UploadPngAsync(owner, id);
+        var imageId = withImage.GetProperty("images")[0].GetProperty("id").GetGuid();
+
+        var response = await other.DeleteAsync($"/api/me/listings/{id}/images/{imageId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DeleteImage_UnknownImage_ReturnsNotFound()
+    {
+        var client = await CreateAuthorizedClientAsync("listing27@example.com", "+380501160027");
+        var id = await CreateDraftAsync(client);
+
+        var response = await client.DeleteAsync($"/api/me/listings/{id}/images/{Guid.NewGuid()}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DeleteImage_SoldListing_ReturnsConflict()
+    {
+        var client = await CreateAuthorizedClientAsync("listing28@example.com", "+380501160028");
+        var id = await CreateDraftAsync(client);
+        var withImage = await UploadPngAsync(client, id);
+        var imageId = withImage.GetProperty("images")[0].GetProperty("id").GetGuid();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var listing = await db.Listings.SingleAsync(l => l.Id == id);
+            listing.Status = ListingStatus.Sold;
+            await db.SaveChangesAsync();
+        }
+
+        var response = await client.DeleteAsync($"/api/me/listings/{id}/images/{imageId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
 }

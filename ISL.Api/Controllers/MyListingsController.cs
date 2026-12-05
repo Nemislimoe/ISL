@@ -90,6 +90,22 @@ public class MyListingsController : ControllerBase
         };
     }
 
+    [HttpDelete("{id:guid}/images/{imageId:guid}")]
+    public async Task<IActionResult> DeleteImage(Guid id, Guid imageId, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.DeleteImageAsync(userId, id, imageId, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            _ => Conflict(new { errors = new[] { "Це оголошення не можна редагувати." } })
+        };
+    }
+
     private bool TryGetUserId(out Guid userId)
     {
         var sub = User.FindFirst("sub")?.Value;

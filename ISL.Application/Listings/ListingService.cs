@@ -133,7 +133,42 @@ public class ListingService : IListingService
 
         return ListingResult.Ok(ToDto(listing));
     }
+    
+    
+    public async Task<ListingResult> DeleteImageAsync(Guid sellerId, Guid listingId, Guid imageId, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
 
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status is not (ListingStatus.Draft or ListingStatus.Published))
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        var image = listing.Images.FirstOrDefault(i => i.Id == imageId);
+        if (image is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        var url = image.Url;
+
+        _db.ListingImages.Remove(image);
+        listing.Images.Remove(image);
+
+        // перераховуємо порядок без пропусків: перше фото знову головне
+        var order = 0;
+        foreach (var rest in listing.Images.OrderBy(i => i.SortOrder))
+            rest.SortOrder = order++;
+
+        listing.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        await _storage.DeleteAsync(url, ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+    
     public async Task<ListingDto?> GetMineAsync(Guid sellerId, Guid listingId, CancellationToken ct = default)
     {
         var listing = await _db.Listings
