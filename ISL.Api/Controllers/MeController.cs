@@ -74,6 +74,25 @@ public class MeController : ControllerBase
         return profile is null ? NotFound() : Ok(profile);
     }
 
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _profileService.ChangePasswordAsync(userId, request, ct);
+
+        return result.Error switch
+        {
+            ChangePasswordError.None => NoContent(),
+            ChangePasswordError.UserNotFound => NotFound(),
+            ChangePasswordError.PasswordsDoNotMatch => BadRequest(new { errors = new[] { "Паролі не збігаються." } }),
+            ChangePasswordError.SamePassword => BadRequest(new { errors = new[] { "Новий пароль має відрізнятися від поточного." } }),
+            ChangePasswordError.WrongCurrentPassword => BadRequest(new { errors = new[] { "Поточний пароль хибний." } }),
+            _ => BadRequest(new { errors = result.Errors })
+        };
+    }
+    
     private bool TryGetUserId(out Guid userId)
     {
         var sub = User.FindFirst("sub")?.Value;

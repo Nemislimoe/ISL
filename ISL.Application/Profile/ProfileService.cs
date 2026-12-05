@@ -1,4 +1,6 @@
 ﻿using ISL.Application.Abstractions;
+using ISL.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace ISL.Application.Profile;
@@ -10,11 +12,13 @@ public class ProfileService : IProfileService
 
     private readonly IAppDbContext _db;
     private readonly IFileStorage _storage;
+    private readonly UserManager<User> _userManager;
 
-    public ProfileService(IAppDbContext db, IFileStorage storage)
+    public ProfileService(IAppDbContext db, IFileStorage storage, UserManager<User> userManager)
     {
         _db = db;
         _storage = storage;
+        _userManager = userManager;
     }
 
     public async Task<ProfileDto?> GetAsync(Guid userId, CancellationToken ct = default)
@@ -104,7 +108,41 @@ public class ProfileService : IProfileService
         return ToDto(user);
     }
 
-    private static ProfileDto ToDto(Domain.Entities.User user) => new(
+    public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+            return ChangePasswordResult.Fail(ChangePasswordError.UserNotFound);
+
+        if (request.NewPassword != request.ConfirmNewPassword)
+            return ChangePasswordResult.Fail(ChangePasswordError.PasswordsDoNotMatch);
+
+        if (request.NewPassword == request.CurrentPassword)
+            return ChangePasswordResult.Fail(ChangePasswordError.SamePassword);
+
+        var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(e => e.Code == "PasswordMismatch"))
+                return ChangePasswordResult.Fail(ChangePasswordError.WrongCurrentPassword);
+
+            return ChangePasswordResult.Fail(ChangePasswordError.WeakPassword,
+                result.Errors.Select(e => e.Description).ToList());
+        }
+
+        // розлогінюємо всі пристрої
+        var now = DateTime.UtcNow;
+        var tokens = await _db.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var token in tokens)
+            token.RevokedAt = now;
+        await _db.SaveChangesAsync(ct);
+
+        return ChangePasswordResult.Ok();
+    }
+
+    private static ProfileDto ToDto(User user) => new(
         user.Id,
         user.Email ?? string.Empty,
         user.PhoneNumber,
