@@ -326,4 +326,130 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
+    
+        private static byte[] PngBytes(int size)
+    {
+        var bytes = new byte[size];
+        byte[] signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        signature.CopyTo(bytes, 0);
+        return bytes;
+    }
+
+    private static MultipartFormDataContent FileContent(byte[] bytes, string fileName)
+    {
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes), "file", fileName);
+        return form;
+    }
+
+    [Fact]
+    public async Task AddImage_ValidPng_ReturnsListingWithImages()
+    {
+        var client = await CreateAuthorizedClientAsync("listing17@example.com", "+380501160017");
+        var id = await CreateDraftAsync(client);
+
+        var first = await client.PostAsync($"/api/me/listings/{id}/images", FileContent(PngBytes(100), "a.png"));
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var second = await client.PostAsync($"/api/me/listings/{id}/images", FileContent(PngBytes(100), "b.png"));
+        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var json = await second.Content.ReadFromJsonAsync<JsonElement>();
+        var images = json.GetProperty("images");
+        images.GetArrayLength().ShouldBe(2);
+        images[0].GetProperty("sortOrder").GetInt32().ShouldBe(0);
+        images[1].GetProperty("sortOrder").GetInt32().ShouldBe(1);
+
+        var url = images[0].GetProperty("url").GetString();
+        url.ShouldNotBeNull();
+        url.ShouldStartWith("/uploads/listings/");
+        url.ShouldEndWith(".png");
+
+        var file = await factory.CreateClient().GetAsync(url);
+        file.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task AddImage_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync($"/api/me/listings/{Guid.NewGuid()}/images",
+            FileContent(PngBytes(100), "a.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task AddImage_OtherUsersListing_ReturnsNotFound()
+    {
+        var owner = await CreateAuthorizedClientAsync("listing18@example.com", "+380501160018");
+        var other = await CreateAuthorizedClientAsync("listing19@example.com", "+380501160019");
+        var id = await CreateDraftAsync(owner);
+
+        var response = await other.PostAsync($"/api/me/listings/{id}/images",
+            FileContent(PngBytes(100), "a.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task AddImage_NotAnImage_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing20@example.com", "+380501160020");
+        var id = await CreateDraftAsync(client);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/images",
+            FileContent("це просто текст, а не зображення"u8.ToArray(), "a.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task AddImage_EleventhImage_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing21@example.com", "+380501160021");
+        var id = await CreateDraftAsync(client);
+
+        for (var i = 0; i < 10; i++)
+        {
+            var ok = await client.PostAsync($"/api/me/listings/{id}/images", FileContent(PngBytes(100), "a.png"));
+            ok.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/images", FileContent(PngBytes(100), "a.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task AddImage_TooLarge_ReturnsPayloadTooLarge()
+    {
+        var client = await CreateAuthorizedClientAsync("listing22@example.com", "+380501160022");
+        var id = await CreateDraftAsync(client);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/images",
+            FileContent(PngBytes(10 * 1024 * 1024 + 1), "big.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
+    public async Task AddImage_SoldListing_ReturnsConflict()
+    {
+        var client = await CreateAuthorizedClientAsync("listing23@example.com", "+380501160023");
+        var id = await CreateDraftAsync(client);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var listing = await db.Listings.SingleAsync(l => l.Id == id);
+            listing.Status = ListingStatus.Sold;
+            await db.SaveChangesAsync();
+        }
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/images", FileContent(PngBytes(100), "a.png"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
 }

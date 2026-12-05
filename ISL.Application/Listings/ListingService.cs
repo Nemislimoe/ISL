@@ -1,6 +1,7 @@
 ﻿using ISL.Application.Abstractions;
 using ISL.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using ISL.Application.Profile;
 
 namespace ISL.Application.Listings;
 
@@ -13,12 +14,17 @@ public class ListingService : IListingService
     private const int MaxAttributeKey = 50;
     private const int MaxAttributeValue = 200;
     private const decimal MaxPrice = 9_999_999_999.99m;
+    private const int MaxImages = 10;
+    private const long MaxImageBytes = 10 * 1024 * 1024;
+    private const string ImageFolder = "listings";
 
     private readonly IAppDbContext _db;
+    private readonly IFileStorage _storage;
 
-    public ListingService(IAppDbContext db)
+    public ListingService(IAppDbContext db, IFileStorage storage)
     {
         _db = db;
+        _storage = storage;
     }
 
     public async Task<ListingResult> CreateDraftAsync(Guid sellerId, SaveListingRequest request, CancellationToken ct = default)
@@ -64,6 +70,65 @@ public class ListingService : IListingService
         await ApplyAsync(listing, request, ct);
         listing.UpdatedAt = DateTime.UtcNow;
 
+        await _db.SaveChangesAsync(ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+    
+        public async Task<ListingResult> AddImageAsync(Guid sellerId, Guid listingId, Stream content, long length, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
+
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status is not (ListingStatus.Draft or ListingStatus.Published))
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        if (listing.Images.Count >= MaxImages)
+            return ListingResult.Fail(ListingError.TooManyImages);
+
+        if (length <= 0 || length > MaxImageBytes)
+            return ListingResult.Fail(ListingError.ImageTooLarge);
+
+        // визначаємо справжній тип файлу за першими байтами
+        var header = new byte[12];
+        var read = 0;
+        while (read < header.Length)
+        {
+            var n = await content.ReadAsync(header.AsMemory(read, header.Length - read), ct);
+            if (n == 0) break;
+            read += n;
+        }
+
+        var extension = ImageSignature.DetectExtension(header.AsSpan(0, read));
+        if (extension is null)
+            return ListingResult.Fail(ListingError.UnsupportedImageFormat);
+
+        using var full = new MemoryStream();
+        await full.WriteAsync(header.AsMemory(0, read), ct);
+        await content.CopyToAsync(full, ct);
+
+        // фактичний розмір (length від клієнта може бути неточним)
+        if (full.Length > MaxImageBytes)
+            return ListingResult.Fail(ListingError.ImageTooLarge);
+
+        full.Position = 0;
+        var url = await _storage.SaveAsync(ImageFolder, extension, full, ct);
+
+        var image = new ListingImage
+        {
+            Id = Guid.NewGuid(),
+            ListingId = listing.Id,
+            Url = url,
+            SortOrder = listing.Images.Count == 0 ? 0 : listing.Images.Max(i => i.SortOrder) + 1,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.ListingImages.Add(image);
+        listing.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
         return ListingResult.Ok(ToDto(listing));

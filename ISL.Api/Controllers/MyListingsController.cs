@@ -9,6 +9,8 @@ namespace ISL.Api.Controllers;
 [Authorize]
 public class MyListingsController : ControllerBase
 {
+    private const long MaxImageBytes = 10 * 1024 * 1024;
+
     private readonly IListingService _listingService;
 
     public MyListingsController(IListingService listingService)
@@ -44,12 +46,6 @@ public class MyListingsController : ControllerBase
         return listing is null ? NotFound() : Ok(listing);
     }
 
-    private bool TryGetUserId(out Guid userId)
-    {
-        var sub = User.FindFirst("sub")?.Value;
-        return Guid.TryParse(sub, out userId);
-    }
-    
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, SaveListingRequest request, CancellationToken ct)
     {
@@ -67,5 +63,36 @@ public class MyListingsController : ControllerBase
             ListingError.CategoryNotLeaf => BadRequest(new { errors = new[] { "Оберіть підкатегорію." } }),
             _ => BadRequest(new { errors = result.Errors })
         };
+    }
+
+    [HttpPost("{id:guid}/images")]
+    [RequestSizeLimit(MaxImageBytes + 1024 * 1024)]
+    public async Task<IActionResult> AddImage(Guid id, IFormFile? file, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        if (file is null || file.Length == 0)
+            return BadRequest(new { errors = new[] { "Файл не передано." } });
+
+        await using var stream = file.OpenReadStream();
+        var result = await _listingService.AddImageAsync(userId, id, stream, file.Length, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            ListingError.NotEditable => Conflict(new { errors = new[] { "Це оголошення не можна редагувати." } }),
+            ListingError.TooManyImages => BadRequest(new { errors = new[] { "Максимум 10 фото." } }),
+            ListingError.ImageTooLarge => StatusCode(StatusCodes.Status413PayloadTooLarge,
+                new { errors = new[] { "Файл завеликий. Максимум 10 МБ." } }),
+            _ => BadRequest(new { errors = new[] { "Непідтримуваний формат. Дозволені JPEG, PNG, WebP." } })
+        };
+    }
+
+    private bool TryGetUserId(out Guid userId)
+    {
+        var sub = User.FindFirst("sub")?.Value;
+        return Guid.TryParse(sub, out userId);
     }
 }

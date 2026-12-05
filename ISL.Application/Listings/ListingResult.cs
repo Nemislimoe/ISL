@@ -5,6 +5,9 @@ public enum ListingError
     None,
     NotFound,
     NotEditable,
+    TooManyImages,
+    ImageTooLarge,
+    UnsupportedImageFormat,
     CategoryNotFound,
     CategoryNotLeaf,
     ValidationFailed
