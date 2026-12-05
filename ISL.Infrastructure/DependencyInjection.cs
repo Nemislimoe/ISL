@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ISL.Infrastructure.Email;
 using ISL.Application.Auth;
 using ISL.Infrastructure.Auth;
+using ISL.Infrastructure.Storage;
 
 namespace ISL.Infrastructure;
 
@@ -22,6 +23,9 @@ public static class DependencyInjection
         services.AddScoped<IEmailSender, ConsoleEmailSender>();
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<ITokenService, TokenService>();
+
+        services.AddSingleton<IFileStorage>(sp =>
+            new LocalFileStorage(sp.GetRequiredService<IConfiguration>()["Storage:RootPath"] ?? "uploads"));
 
         services
             .AddIdentityCore<User>(options =>

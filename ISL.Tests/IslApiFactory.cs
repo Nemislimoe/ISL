@@ -14,6 +14,8 @@ public class IslApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17")
         .Build();
+    private readonly string _storageRoot = Path.Combine(Path.GetTempPath(), "isl-tests-" + Guid.NewGuid().ToString("N"));
+    public string StorageRoot => _storageRoot;
 
     public FakeEmailSender Emails { get; } = new();
 
@@ -25,7 +27,8 @@ public class IslApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = _db.GetConnectionString(),
-                ["Jwt:Key"] = "tests-only-signing-key-at-least-32-characters-long"
+                ["Jwt:Key"] = "tests-only-signing-key-at-least-32-characters-long",
+                ["Storage:RootPath"] = _storageRoot
             });
         });
 
@@ -79,5 +82,10 @@ public class IslApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await context.Database.MigrateAsync();
     }
 
-    public new async Task DisposeAsync() => await _db.DisposeAsync();
+    public new async Task DisposeAsync()
+    {
+        await _db.DisposeAsync();
+        if (Directory.Exists(_storageRoot))
+            Directory.Delete(_storageRoot, true);
+    }
 }
