@@ -7,6 +7,8 @@ public interface IAppDbContext
 {
     DbSet<Category> Categories { get; }
     DbSet<EmailVerificationCode> EmailVerificationCodes { get; }
+    DbSet<Listing> Listings { get; }
+    DbSet<ListingImage> ListingImages { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<User> Users { get; }
 
