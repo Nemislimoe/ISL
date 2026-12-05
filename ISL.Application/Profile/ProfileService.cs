@@ -108,6 +108,22 @@ public class ProfileService : IProfileService
         return ToDto(user);
     }
 
+    public async Task<PublicProfileDto?> GetPublicAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+        return user is null
+            ? null
+            : new PublicProfileDto(
+                user.Id,
+                user.FirstName,
+                user.LastName,
+                user.City,
+                user.About,
+                user.AvatarUrl,
+                user.CreatedAt);
+    }
+    
     public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());

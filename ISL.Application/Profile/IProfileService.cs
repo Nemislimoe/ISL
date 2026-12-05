@@ -9,5 +9,8 @@ public interface IProfileService
     Task<AvatarResult> SetAvatarAsync(Guid userId, Stream content, long length, CancellationToken ct = default);
 
     Task<ProfileDto?> RemoveAvatarAsync(Guid userId, CancellationToken ct = default);
+    
     Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default);
+    
+    Task<PublicProfileDto?> GetPublicAsync(Guid userId, CancellationToken ct = default);
 }
