@@ -65,6 +65,23 @@ public class MyListingsController : ControllerBase
         };
     }
 
+    [HttpPost("{id:guid}/publish")]
+    public async Task<IActionResult> Publish(Guid id, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _listingService.PublishAsync(userId, id, ct);
+
+        return result.Error switch
+        {
+            ListingError.None => Ok(result.Listing),
+            ListingError.NotFound => NotFound(),
+            ListingError.NotEditable => Conflict(new { errors = new[] { "Опублікувати можна лише чернетку." } }),
+            _ => BadRequest(new { errors = result.Errors })
+        };
+    }
+
     [HttpPost("{id:guid}/images")]
     [RequestSizeLimit(MaxImageBytes + 1024 * 1024)]
     public async Task<IActionResult> AddImage(Guid id, IFormFile? file, CancellationToken ct)
@@ -102,6 +119,7 @@ public class MyListingsController : ControllerBase
         {
             ListingError.None => Ok(result.Listing),
             ListingError.NotFound => NotFound(),
+            ListingError.ValidationFailed => BadRequest(new { errors = result.Errors }),
             _ => Conflict(new { errors = new[] { "Це оголошення не можна редагувати." } })
         };
     }

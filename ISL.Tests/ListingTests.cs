@@ -551,4 +551,139 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
+    
+        private static async Task<Guid> CreateReadyDraftAsync(HttpClient client, bool negotiable = false)
+    {
+        var created = await client.PostAsJsonAsync("/api/me/listings", new
+        {
+            categoryId = LeafCategoryId,
+            title = "Коляска",
+            condition = "Used",
+            price = negotiable ? (int?)null : 1500,
+            isNegotiable = negotiable,
+            city = "Київ"
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await UploadPngAsync(client, id);
+
+        return id;
+    }
+
+    [Fact]
+    public async Task Publish_CompleteDraft_ReturnsPublished()
+    {
+        var client = await CreateAuthorizedClientAsync("listing29@example.com", "+380501160029");
+        var id = await CreateReadyDraftAsync(client);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("status").GetString().ShouldBe("Published");
+        json.GetProperty("publishedAt").ValueKind.ShouldNotBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Publish_NegotiableWithoutPrice_ReturnsPublished()
+    {
+        var client = await CreateAuthorizedClientAsync("listing30@example.com", "+380501160030");
+        var id = await CreateReadyDraftAsync(client, negotiable: true);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("status").GetString().ShouldBe("Published");
+        json.GetProperty("price").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Publish_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync($"/api/me/listings/{Guid.NewGuid()}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Publish_IncompleteDraft_ReturnsBadRequestAndStaysDraft()
+    {
+        var client = await CreateAuthorizedClientAsync("listing31@example.com", "+380501160031");
+        var id = await CreateDraftAsync(client);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("errors").GetArrayLength().ShouldBeGreaterThan(0);
+
+        var get = await client.GetFromJsonAsync<JsonElement>($"/api/me/listings/{id}");
+        get.GetProperty("status").GetString().ShouldBe("Draft");
+    }
+
+    [Fact]
+    public async Task Publish_OtherUsersListing_ReturnsNotFound()
+    {
+        var owner = await CreateAuthorizedClientAsync("listing32@example.com", "+380501160032");
+        var other = await CreateAuthorizedClientAsync("listing33@example.com", "+380501160033");
+        var id = await CreateReadyDraftAsync(owner);
+
+        var response = await other.PostAsync($"/api/me/listings/{id}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Publish_AlreadyPublished_ReturnsConflict()
+    {
+        var client = await CreateAuthorizedClientAsync("listing34@example.com", "+380501160034");
+        var id = await CreateReadyDraftAsync(client);
+        (await client.PostAsync($"/api/me/listings/{id}/publish", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Update_PublishedToIncomplete_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing35@example.com", "+380501160035");
+        var id = await CreateReadyDraftAsync(client);
+        (await client.PostAsync($"/api/me/listings/{id}/publish", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await client.PutAsJsonAsync($"/api/me/listings/{id}", new
+        {
+            categoryId = LeafCategoryId,
+            title = "",
+            condition = "Used",
+            price = 1500,
+            city = "Київ"
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var get = await client.GetFromJsonAsync<JsonElement>($"/api/me/listings/{id}");
+        get.GetProperty("title").GetString().ShouldBe("Коляска");
+    }
+
+    [Fact]
+    public async Task DeleteImage_LastImageOfPublished_ReturnsBadRequest()
+    {
+        var client = await CreateAuthorizedClientAsync("listing36@example.com", "+380501160036");
+        var id = await CreateReadyDraftAsync(client);
+        var published = await client.PostAsync($"/api/me/listings/{id}/publish", null);
+        published.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var json = await published.Content.ReadFromJsonAsync<JsonElement>();
+        var imageId = json.GetProperty("images")[0].GetProperty("id").GetGuid();
+
+        var response = await client.DeleteAsync($"/api/me/listings/{id}/images/{imageId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
 }

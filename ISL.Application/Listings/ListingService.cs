@@ -1,7 +1,7 @@
 ﻿using ISL.Application.Abstractions;
+using ISL.Application.Profile;
 using ISL.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
-using ISL.Application.Profile;
 
 namespace ISL.Application.Listings;
 
@@ -68,14 +68,49 @@ public class ListingService : IListingService
             return error;
 
         await ApplyAsync(listing, request, ct);
+
+        // опубліковане оголошення не можна зробити неповним
+        if (listing.Status == ListingStatus.Published)
+        {
+            var incomplete = CheckComplete(listing);
+            if (incomplete.Count > 0)
+                return ListingResult.Fail(ListingError.ValidationFailed, incomplete);
+        }
+
         listing.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync(ct);
 
         return ListingResult.Ok(ToDto(listing));
     }
-    
-        public async Task<ListingResult> AddImageAsync(Guid sellerId, Guid listingId, Stream content, long length, CancellationToken ct = default)
+
+    public async Task<ListingResult> PublishAsync(Guid sellerId, Guid listingId, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .Include(l => l.Images)
+            .FirstOrDefaultAsync(l => l.Id == listingId && l.SellerId == sellerId, ct);
+
+        if (listing is null)
+            return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status != ListingStatus.Draft)
+            return ListingResult.Fail(ListingError.NotEditable);
+
+        var errors = CheckComplete(listing);
+        if (errors.Count > 0)
+            return ListingResult.Fail(ListingError.ValidationFailed, errors);
+
+        var now = DateTime.UtcNow;
+        listing.Status = ListingStatus.Published;
+        listing.PublishedAt = now;
+        listing.UpdatedAt = now;
+
+        await _db.SaveChangesAsync(ct);
+
+        return ListingResult.Ok(ToDto(listing));
+    }
+
+    public async Task<ListingResult> AddImageAsync(Guid sellerId, Guid listingId, Stream content, long length, CancellationToken ct = default)
     {
         var listing = await _db.Listings
             .Include(l => l.Images)
@@ -128,13 +163,15 @@ public class ListingService : IListingService
         };
 
         _db.ListingImages.Add(image);
+        _db.ListingImages.Add(image);
+        listing.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
         listing.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
         return ListingResult.Ok(ToDto(listing));
     }
-    
-    
+
     public async Task<ListingResult> DeleteImageAsync(Guid sellerId, Guid listingId, Guid imageId, CancellationToken ct = default)
     {
         var listing = await _db.Listings
@@ -150,6 +187,10 @@ public class ListingService : IListingService
         var image = listing.Images.FirstOrDefault(i => i.Id == imageId);
         if (image is null)
             return ListingResult.Fail(ListingError.NotFound);
+
+        if (listing.Status == ListingStatus.Published && listing.Images.Count == 1)
+            return ListingResult.Fail(ListingError.ValidationFailed,
+                ["В опублікованому оголошенні має лишатися щонайменше одне фото."]);
 
         var url = image.Url;
 
@@ -168,7 +209,7 @@ public class ListingService : IListingService
 
         return ListingResult.Ok(ToDto(listing));
     }
-    
+
     public async Task<ListingDto?> GetMineAsync(Guid sellerId, Guid listingId, CancellationToken ct = default)
     {
         var listing = await _db.Listings
@@ -220,6 +261,29 @@ public class ListingService : IListingService
         listing.DeliveryAvailable = request.DeliveryAvailable;
         listing.SafeDealAvailable = request.SafeDealAvailable;
         listing.Attributes = CleanAttributes(request.Attributes);
+    }
+
+    // чи заповнено все, що потрібно для публікації
+    private static List<string> CheckComplete(Listing listing)
+    {
+        var errors = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(listing.Title))
+            errors.Add("Вкажіть назву.");
+
+        if (listing.Condition is null)
+            errors.Add("Вкажіть стан речі.");
+
+        if (string.IsNullOrWhiteSpace(listing.City))
+            errors.Add("Вкажіть місто.");
+
+        if (!listing.IsNegotiable && listing.Price is null)
+            errors.Add("Вкажіть ціну або позначте «Договірна».");
+
+        if (listing.Images.Count == 0)
+            errors.Add("Додайте щонайменше одне фото.");
+
+        return errors;
     }
 
     private static List<string> Validate(SaveListingRequest request)
