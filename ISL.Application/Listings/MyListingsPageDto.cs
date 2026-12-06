@@ -11,7 +11,8 @@ public record MyListingItemDto(
     string City,
     string? MainImageUrl,
     DateTime? PublishedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    int FavoritesCount);
 
 public record ListingCountsDto(int Active, int Inactive, int Sold);
 

@@ -301,6 +301,8 @@ public class ListingService : IListingService
 
         var total = await query.CountAsync(ct);
 
+        var favorites = _db.Favorites.AsNoTracking();
+        
         var items = await query
             .OrderByDescending(l => l.UpdatedAt)
             .ThenBy(l => l.Id)
@@ -315,7 +317,8 @@ public class ListingService : IListingService
                 l.City,
                 l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
                 l.PublishedAt,
-                l.UpdatedAt))
+                l.UpdatedAt,
+                favorites.Count(f => f.ListingId == l.Id)))
             .ToListAsync(ct);
 
         return new MyListingsPageDto(items, total, page, pageSize, counts);

@@ -18,4 +18,5 @@ public record PublicListingDto(
     IReadOnlyList<CategoryPathItemDto> CategoryPath,
     ListingSellerDto Seller,
     DateTime PublishedAt,
-    bool IsFavorite);
+    bool IsFavorite,
+    int FavoritesCount);

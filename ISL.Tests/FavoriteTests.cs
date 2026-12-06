@@ -354,4 +354,47 @@ public class FavoriteTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         json.GetProperty("items")[0].GetProperty("isFavorite").GetBoolean().ShouldBeTrue();
     }
+    
+        [Fact]
+    public async Task Card_FavoritesCount_CountsAllUsersAndDropsAfterRemove()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav17s@example.com", "+380501180032");
+        var buyer1 = await CreateAuthorizedClientAsync("fav17a@example.com", "+380501180033");
+        var buyer2 = await CreateAuthorizedClientAsync("fav17b@example.com", "+380501180034");
+        var id = await PublishAsync(seller, "Favmark17 коляска");
+
+        var before = await GetJsonAsync(factory.CreateClient(), $"/api/listings/{id}");
+        before.GetProperty("favoritesCount").GetInt32().ShouldBe(0);
+
+        await buyer1.PutAsync($"/api/me/favorites/{id}", null);
+        await buyer2.PutAsync($"/api/me/favorites/{id}", null);
+
+        var both = await GetJsonAsync(factory.CreateClient(), $"/api/listings/{id}");
+        both.GetProperty("favoritesCount").GetInt32().ShouldBe(2);
+
+        await buyer1.DeleteAsync($"/api/me/favorites/{id}");
+
+        var one = await GetJsonAsync(factory.CreateClient(), $"/api/listings/{id}");
+        one.GetProperty("favoritesCount").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task MyListings_ContainsFavoritesCountPerListing()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav18s@example.com", "+380501180035");
+        var buyer1 = await CreateAuthorizedClientAsync("fav18a@example.com", "+380501180036");
+        var buyer2 = await CreateAuthorizedClientAsync("fav18b@example.com", "+380501180037");
+        var liked = await PublishAsync(seller, "Favmark18 обране");
+        var plain = await PublishAsync(seller, "Favmark18 звичайне");
+        await buyer1.PutAsync($"/api/me/favorites/{liked}", null);
+        await buyer2.PutAsync($"/api/me/favorites/{liked}", null);
+
+        var json = await GetJsonAsync(seller, "/api/me/listings?tab=active");
+
+        var items = json.GetProperty("items").EnumerateArray().ToList();
+        items.Single(i => i.GetProperty("id").GetGuid() == liked)
+            .GetProperty("favoritesCount").GetInt32().ShouldBe(2);
+        items.Single(i => i.GetProperty("id").GetGuid() == plain)
+            .GetProperty("favoritesCount").GetInt32().ShouldBe(0);
+    }
 }

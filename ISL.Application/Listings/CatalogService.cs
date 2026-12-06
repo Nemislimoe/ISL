@@ -134,6 +134,8 @@ public class CatalogService : ICatalogService
         var uid = userId ?? Guid.Empty;
         var isFavorite = await _db.Favorites
             .AnyAsync(f => f.UserId == uid && f.ListingId == id, ct);
+        var favoritesCount = await _db.Favorites
+            .CountAsync(f => f.ListingId == id, ct);
 
         return new PublicListingDto(
             listing.Id,
@@ -151,7 +153,8 @@ public class CatalogService : ICatalogService
             path,
             sellerDto,
             listing.PublishedAt ?? listing.CreatedAt,
-            isFavorite);
+            isFavorite,
+            favoritesCount);
     }
 
     public async Task<IReadOnlyList<CatalogItemDto>?> GetSimilarAsync(Guid id, Guid? userId, CancellationToken ct = default)
