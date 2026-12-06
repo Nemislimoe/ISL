@@ -28,6 +28,9 @@ public class CatalogService : ICatalogService
             _db.Listings.AsNoTracking().Where(l => l.Status == ListingStatus.Published),
             query.Search);
 
+        if (query.SellerId is { } sellerId)
+            listings = listings.Where(l => l.SellerId == sellerId);
+
         if (query.CategoryId is { } categoryId)
         {
             var categoryIds = await _db.Categories
@@ -96,6 +99,19 @@ public class CatalogService : ICatalogService
             .ToListAsync(ct);
 
         return new CatalogPageDto(items, total, page, pageSize);
+    }
+
+    public async Task<CatalogPageDto?> GetByUserAsync(
+        Guid sellerId, CatalogQuery query, Guid? userId, CancellationToken ct = default)
+    {
+        var exists = await _db.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == sellerId, ct);
+
+        if (!exists)
+            return null;
+
+        return await SearchAsync(query with { SellerId = sellerId }, userId, ct);
     }
 
     public async Task<PublicListingDto?> GetAsync(Guid id, Guid? userId, CancellationToken ct = default)

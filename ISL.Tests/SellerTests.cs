@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Shouldly;
+using ISL.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ISL.Tests;
 
@@ -236,5 +239,152 @@ public class SellerTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
         item.TryGetProperty("phone", out _).ShouldBeFalse();
         item.TryGetProperty("phoneNumber", out _).ShouldBeFalse();
         item.GetProperty("memberSince").GetDateTime().ShouldBeGreaterThan(DateTime.UtcNow.AddMinutes(-10));
+    }
+    
+        private async Task<Guid> GetUserIdAsync(string email)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        return await db.Users
+            .Where(u => u.Email == email)
+            .Select(u => u.Id)
+            .SingleAsync();
+    }
+
+    private static async Task<Guid> PublishTitledAsync(HttpClient client, string title, int price = 1500)
+    {
+        var created = await client.PostAsJsonAsync("/api/me/listings", new
+        {
+            categoryId = LeafCategoryId,
+            title,
+            condition = "Used",
+            price,
+            city = "Київ"
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(PngBytes(100)), "file", "a.png");
+        (await client.PostAsync($"/api/me/listings/{id}/images", form)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await client.PostAsync($"/api/me/listings/{id}/publish", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return id;
+    }
+
+    private static async Task<JsonElement> GetUserListingsAsync(HttpClient client, Guid userId, string queryString = "")
+    {
+        var response = await client.GetAsync($"/api/users/{userId}/listings?{queryString}");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static List<string?> TitlesOf(JsonElement json) =>
+        json.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("title").GetString())
+            .ToList();
+
+    [Fact]
+    public async Task UserListings_ReturnsOnlyThatSellersPublishedNewestFirst()
+    {
+        var seller = await CreateAuthorizedClientAsync("seller8a@example.com", "+380501190017");
+        var other = await CreateAuthorizedClientAsync("seller8b@example.com", "+380501190018");
+
+        await PublishTitledAsync(seller, "Usermark8 перше");
+        await PublishTitledAsync(seller, "Usermark8 друге");
+        await CreateDraftAsync(seller);
+
+        var archivedId = await PublishTitledAsync(seller, "Usermark8 архів");
+        (await seller.PostAsync($"/api/me/listings/{archivedId}/deactivate", null))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await PublishTitledAsync(other, "Usermark8 чуже");
+
+        var sellerId = await GetUserIdAsync("seller8a@example.com");
+        var json = await GetUserListingsAsync(factory.CreateClient(), sellerId);
+
+        json.GetProperty("total").GetInt32().ShouldBe(2);
+        TitlesOf(json).ShouldBe(["Usermark8 друге", "Usermark8 перше"]);
+    }
+
+    [Fact]
+    public async Task UserListings_UnknownUser_ReturnsNotFound()
+    {
+        var response = await factory.CreateClient().GetAsync($"/api/users/{Guid.NewGuid()}/listings");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task UserListings_UserWithoutPublished_ReturnsEmptyList()
+    {
+        var user = await CreateAuthorizedClientAsync("seller9a@example.com", "+380501190019");
+        await CreateDraftAsync(user);
+
+        var userId = await GetUserIdAsync("seller9a@example.com");
+        var json = await GetUserListingsAsync(factory.CreateClient(), userId);
+
+        json.GetProperty("total").GetInt32().ShouldBe(0);
+        json.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task UserListings_SortByPrice_AndPagination()
+    {
+        var seller = await CreateAuthorizedClientAsync("seller10a@example.com", "+380501190020");
+        await PublishTitledAsync(seller, "Usermark10 3000", price: 3000);
+        await PublishTitledAsync(seller, "Usermark10 500", price: 500);
+        await PublishTitledAsync(seller, "Usermark10 1500", price: 1500);
+
+        var sellerId = await GetUserIdAsync("seller10a@example.com");
+        var client = factory.CreateClient();
+
+        var asc = await GetUserListingsAsync(client, sellerId, "sort=PriceAsc");
+        var secondPage = await GetUserListingsAsync(client, sellerId, "page=2&pageSize=2");
+
+        TitlesOf(asc).ShouldBe(["Usermark10 500", "Usermark10 1500", "Usermark10 3000"]);
+        secondPage.GetProperty("total").GetInt32().ShouldBe(3);
+        secondPage.GetProperty("page").GetInt32().ShouldBe(2);
+        TitlesOf(secondPage).ShouldBe(["Usermark10 3000"]);
+    }
+
+    [Fact]
+    public async Task UserListings_SearchWithinSellersListings()
+    {
+        var seller = await CreateAuthorizedClientAsync("seller11a@example.com", "+380501190021");
+        await PublishTitledAsync(seller, "Usermark11 велосипед");
+        await PublishTitledAsync(seller, "Usermark11 самокат");
+
+        var sellerId = await GetUserIdAsync("seller11a@example.com");
+        var json = await GetUserListingsAsync(
+            factory.CreateClient(), sellerId, $"search={Uri.EscapeDataString("велосипед")}");
+
+        TitlesOf(json).ShouldBe(["Usermark11 велосипед"]);
+    }
+
+    [Fact]
+    public async Task UserListings_Authorized_MarksFavorites()
+    {
+        var seller = await CreateAuthorizedClientAsync("seller12a@example.com", "+380501190022");
+        var buyer = await CreateAuthorizedClientAsync("seller12b@example.com", "+380501190023");
+        var liked = await PublishTitledAsync(seller, "Usermark12 обране");
+        await PublishTitledAsync(seller, "Usermark12 звичайне");
+        (await buyer.PutAsync($"/api/me/favorites/{liked}", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var sellerId = await GetUserIdAsync("seller12a@example.com");
+        var forBuyer = await GetUserListingsAsync(buyer, sellerId);
+        var forGuest = await GetUserListingsAsync(factory.CreateClient(), sellerId);
+
+        var buyerItems = forBuyer.GetProperty("items").EnumerateArray().ToList();
+        buyerItems.Single(i => i.GetProperty("id").GetGuid() == liked)
+            .GetProperty("isFavorite").GetBoolean().ShouldBeTrue();
+        buyerItems.Count(i => i.GetProperty("isFavorite").GetBoolean()).ShouldBe(1);
+
+        forGuest.GetProperty("items").EnumerateArray()
+            .All(i => !i.GetProperty("isFavorite").GetBoolean()).ShouldBeTrue();
     }
 }

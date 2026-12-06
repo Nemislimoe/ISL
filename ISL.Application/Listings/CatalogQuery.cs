@@ -13,4 +13,5 @@ public record CatalogQuery(
     bool? SafeDeal = null,
     CatalogSort Sort = CatalogSort.Relevance,
     int Page = 1,
-    int PageSize = 24);
+    int PageSize = 24,
+    Guid? SellerId = null);
