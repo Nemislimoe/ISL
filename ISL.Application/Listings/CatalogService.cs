@@ -8,6 +8,7 @@ public class CatalogService : ICatalogService
 {
     private const int MaxPageSize = 50;
     private const int MaxSearchWords = 5;
+    private const int SimilarCount = 5;
 
     private readonly IAppDbContext _db;
 
@@ -158,5 +159,36 @@ public class CatalogService : ICatalogService
             path,
             sellerDto,
             listing.PublishedAt ?? listing.CreatedAt);
+    }
+    
+    public async Task<IReadOnlyList<CatalogItemDto>?> GetSimilarAsync(Guid id, CancellationToken ct = default)
+    {
+        var categoryId = await _db.Listings
+            .AsNoTracking()
+            .Where(l => l.Id == id && l.Status == ListingStatus.Published)
+            .Select(l => (int?)l.CategoryId)
+            .FirstOrDefaultAsync(ct);
+
+        if (categoryId is null)
+            return null;
+
+        return await _db.Listings
+            .AsNoTracking()
+            .Where(l => l.Status == ListingStatus.Published && l.CategoryId == categoryId && l.Id != id)
+            .OrderByDescending(l => l.PublishedAt)
+            .ThenBy(l => l.Id)
+            .Take(SimilarCount)
+            .Select(l => new CatalogItemDto(
+                l.Id,
+                l.Title,
+                l.Price,
+                l.IsNegotiable,
+                l.Condition,
+                l.City,
+                l.DeliveryAvailable,
+                l.SafeDealAvailable,
+                l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+                l.PublishedAt ?? l.CreatedAt))
+            .ToListAsync(ct);
     }
 }

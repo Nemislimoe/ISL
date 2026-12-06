@@ -469,4 +469,95 @@ public class CatalogTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         json.GetProperty("seller").GetProperty("lastSeenAt").ValueKind.ShouldNotBe(JsonValueKind.Null);
     }
+    
+        private async Task<int> GetLeafIdFromEndAsync(int skip)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        return await db.Categories
+            .Where(c => c.ParentId != null)
+            .OrderByDescending(c => c.Id)
+            .Skip(skip)
+            .Select(c => c.Id)
+            .FirstAsync();
+    }
+
+    private async Task<JsonElement> GetSimilarJsonAsync(Guid id)
+    {
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{id}/similar");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [Fact]
+    public async Task Similar_ReturnsSameCategoryNewestFirstExcludingCurrent()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog20@example.com", "+380501170020");
+        var leafId = await GetLeafIdFromEndAsync(0);
+        var otherLeafId = await GetLeafIdFromEndAsync(1);
+
+        var first = await PublishAsync(seller, "Simmark20 перше", categoryId: leafId);
+        await PublishAsync(seller, "Simmark20 друге", categoryId: leafId);
+        await PublishAsync(seller, "Simmark20 третє", categoryId: leafId);
+        await PublishAsync(seller, "Simmark20 інша категорія", categoryId: otherLeafId);
+
+        var json = await GetSimilarJsonAsync(first);
+
+        var titles = json.EnumerateArray().Select(i => i.GetProperty("title").GetString()).ToList();
+        titles.ShouldBe(["Simmark20 третє", "Simmark20 друге"]);
+    }
+
+    [Fact]
+    public async Task Similar_ReturnsAtMostFive()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog21@example.com", "+380501170021");
+        var leafId = await GetLeafIdFromEndAsync(2);
+
+        var first = await PublishAsync(seller, "Simmark21 0", categoryId: leafId);
+        for (var i = 1; i <= 6; i++)
+            await PublishAsync(seller, $"Simmark21 {i}", categoryId: leafId);
+
+        var json = await GetSimilarJsonAsync(first);
+
+        json.GetArrayLength().ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Similar_ExcludesDraftsAndArchived()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog22@example.com", "+380501170022");
+        var leafId = await GetLeafIdFromEndAsync(3);
+
+        var current = await PublishAsync(seller, "Simmark22 поточне", categoryId: leafId);
+        await CreateDraftAsync(seller, "Simmark22 чернетка", categoryId: leafId);
+
+        var archivedId = await PublishAsync(seller, "Simmark22 архів", categoryId: leafId);
+        (await seller.PostAsync($"/api/me/listings/{archivedId}/deactivate", null))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var json = await GetSimilarJsonAsync(current);
+
+        json.GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Similar_ForDraft_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog23@example.com", "+380501170023");
+        var id = await CreateDraftAsync(seller, "Simmark23 чернетка");
+
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{id}/similar");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Similar_ForUnknownId_ReturnsNotFound()
+    {
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{Guid.NewGuid()}/similar");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 }

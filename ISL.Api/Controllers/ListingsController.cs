@@ -22,13 +22,21 @@ public class ListingsController : ControllerBase
     {
         return Ok(await _catalogService.SearchAsync(query, ct));
     }
-    
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PublicListingDto>> Get(Guid id, CancellationToken ct)
     {
         var listing = await _catalogService.GetAsync(id, ct);
 
         return listing is null ? NotFound() : Ok(listing);
+    }
+
+    [HttpGet("{id:guid}/similar")]
+    public async Task<ActionResult<IReadOnlyList<CatalogItemDto>>> GetSimilar(Guid id, CancellationToken ct)
+    {
+        var items = await _catalogService.GetSimilarAsync(id, ct);
+
+        return items is null ? NotFound() : Ok(items);
     }
 
     [HttpGet("{id:guid}/phone")]
