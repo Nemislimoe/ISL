@@ -560,4 +560,70 @@ public class CatalogTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+    
+        private async Task<Dictionary<int, int>> GetCountsAsync(string queryString)
+    {
+        var response = await factory.CreateClient().GetAsync($"/api/listings/category-counts?{queryString}");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        return json.EnumerateArray().ToDictionary(
+            i => i.GetProperty("categoryId").GetInt32(),
+            i => i.GetProperty("count").GetInt32());
+    }
+
+    private async Task<int> GetSiblingLeafIdAsync()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        return await db.Categories
+            .Where(c => c.ParentId == RootCategoryId && c.Id != LeafCategoryId)
+            .Select(c => c.Id)
+            .FirstAsync();
+    }
+
+    [Fact]
+    public async Task CategoryCounts_CountsLeafAndParent_ExcludesDraftsAndArchived()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog24@example.com", "+380501170024");
+        await PublishAsync(seller, "Countmark24 перше");
+        await PublishAsync(seller, "Countmark24 друге");
+        await CreateDraftAsync(seller, "Countmark24 чернетка");
+
+        var archivedId = await PublishAsync(seller, "Countmark24 архів");
+        (await seller.PostAsync($"/api/me/listings/{archivedId}/deactivate", null))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var counts = await GetCountsAsync("search=countmark24");
+
+        counts.Count.ShouldBe(2);
+        counts[LeafCategoryId].ShouldBe(2);
+        counts[RootCategoryId].ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task CategoryCounts_ParentSumsChildren()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog25@example.com", "+380501170025");
+        var siblingId = await GetSiblingLeafIdAsync();
+        await PublishAsync(seller, "Countmark25 а", categoryId: LeafCategoryId);
+        await PublishAsync(seller, "Countmark25 б", categoryId: siblingId);
+        await PublishAsync(seller, "Countmark25 в", categoryId: siblingId);
+
+        var counts = await GetCountsAsync("search=countmark25");
+
+        counts[LeafCategoryId].ShouldBe(1);
+        counts[siblingId].ShouldBe(2);
+        counts[RootCategoryId].ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task CategoryCounts_NoMatches_ReturnsEmptyList()
+    {
+        var counts = await GetCountsAsync("search=countmark26nomatch");
+
+        counts.Count.ShouldBe(0);
+    }
 }

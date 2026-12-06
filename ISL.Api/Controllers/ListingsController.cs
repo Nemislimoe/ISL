@@ -23,6 +23,13 @@ public class ListingsController : ControllerBase
         return Ok(await _catalogService.SearchAsync(query, ct));
     }
 
+    [HttpGet("category-counts")]
+    public async Task<ActionResult<IReadOnlyList<CategoryCountDto>>> GetCategoryCounts(
+        [FromQuery] string? search, CancellationToken ct)
+    {
+        return Ok(await _catalogService.GetCategoryCountsAsync(search, ct));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PublicListingDto>> Get(Guid id, CancellationToken ct)
     {

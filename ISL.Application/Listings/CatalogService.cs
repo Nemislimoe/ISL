@@ -22,24 +22,9 @@ public class CatalogService : ICatalogService
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
 
-        var listings = _db.Listings
-            .AsNoTracking()
-            .Where(l => l.Status == ListingStatus.Published);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var words = query.Search
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Take(MaxSearchWords)
-                .Select(w => w.ToLowerInvariant());
-
-            foreach (var word in words)
-            {
-                var w = word;
-                listings = listings.Where(l =>
-                    l.Title.ToLower().Contains(w) || l.Description.ToLower().Contains(w));
-            }
-        }
+        var listings = ApplySearch(
+            _db.Listings.AsNoTracking().Where(l => l.Status == ListingStatus.Published),
+            query.Search);
 
         if (query.CategoryId is { } categoryId)
         {
@@ -109,7 +94,7 @@ public class CatalogService : ICatalogService
 
         return new CatalogPageDto(items, total, page, pageSize);
     }
-    
+
     public async Task<PublicListingDto?> GetAsync(Guid id, CancellationToken ct = default)
     {
         var listing = await _db.Listings
@@ -160,7 +145,7 @@ public class CatalogService : ICatalogService
             sellerDto,
             listing.PublishedAt ?? listing.CreatedAt);
     }
-    
+
     public async Task<IReadOnlyList<CatalogItemDto>?> GetSimilarAsync(Guid id, CancellationToken ct = default)
     {
         var categoryId = await _db.Listings
@@ -190,5 +175,55 @@ public class CatalogService : ICatalogService
                 l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
                 l.PublishedAt ?? l.CreatedAt))
             .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<CategoryCountDto>> GetCategoryCountsAsync(string? search, CancellationToken ct = default)
+    {
+        var listings = ApplySearch(
+            _db.Listings.AsNoTracking().Where(l => l.Status == ListingStatus.Published),
+            search);
+
+        var ownCounts = await listings
+            .GroupBy(l => l.CategoryId)
+            .Select(g => new { CategoryId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.CategoryId, x => x.Count, ct);
+
+        var categories = await _db.Categories
+            .AsNoTracking()
+            .Select(c => new { c.Id, c.ParentId })
+            .ToListAsync(ct);
+
+        var result = new List<CategoryCountDto>();
+        foreach (var category in categories)
+        {
+            var count = ownCounts.GetValueOrDefault(category.Id);
+            foreach (var child in categories.Where(c => c.ParentId == category.Id))
+                count += ownCounts.GetValueOrDefault(child.Id);
+
+            if (count > 0)
+                result.Add(new CategoryCountDto(category.Id, count));
+        }
+
+        return result;
+    }
+
+    private static IQueryable<Listing> ApplySearch(IQueryable<Listing> listings, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return listings;
+
+        var words = search
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Take(MaxSearchWords)
+            .Select(w => w.ToLowerInvariant());
+
+        foreach (var word in words)
+        {
+            var w = word;
+            listings = listings.Where(l =>
+                l.Title.ToLower().Contains(w) || l.Description.ToLower().Contains(w));
+        }
+
+        return listings;
     }
 }
