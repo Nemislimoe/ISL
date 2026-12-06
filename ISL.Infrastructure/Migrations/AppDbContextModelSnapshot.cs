@@ -457,6 +457,8 @@ namespace ISL.Infrastructure.Migrations
 
                     b.HasIndex("Status", "CategoryId");
 
+                    b.HasIndex("Status", "PublishedAt");
+
                     b.ToTable("Listings");
                 });
 

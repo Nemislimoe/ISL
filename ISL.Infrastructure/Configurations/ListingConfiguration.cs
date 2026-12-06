@@ -32,5 +32,6 @@ public class ListingConfiguration : IEntityTypeConfiguration<Listing>
 
         builder.HasIndex(x => x.SellerId);
         builder.HasIndex(x => new { x.Status, x.CategoryId });
+        builder.HasIndex(x => new { x.Status, x.PublishedAt });
     }
 }
