@@ -9,10 +9,18 @@ namespace ISL.Api.Controllers;
 public class ListingsController : ControllerBase
 {
     private readonly IListingService _listingService;
+    private readonly ICatalogService _catalogService;
 
-    public ListingsController(IListingService listingService)
+    public ListingsController(IListingService listingService, ICatalogService catalogService)
     {
         _listingService = listingService;
+        _catalogService = catalogService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<CatalogPageDto>> Search([FromQuery] CatalogQuery query, CancellationToken ct)
+    {
+        return Ok(await _catalogService.SearchAsync(query, ct));
     }
 
     [HttpGet("{id:guid}/phone")]

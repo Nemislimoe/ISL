@@ -1,0 +1,111 @@
+﻿using ISL.Application.Abstractions;
+using ISL.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace ISL.Application.Listings;
+
+public class CatalogService : ICatalogService
+{
+    private const int MaxPageSize = 50;
+    private const int MaxSearchWords = 5;
+
+    private readonly IAppDbContext _db;
+
+    public CatalogService(IAppDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<CatalogPageDto> SearchAsync(CatalogQuery query, CancellationToken ct = default)
+    {
+        var page = Math.Max(query.Page, 1);
+        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+
+        var listings = _db.Listings
+            .AsNoTracking()
+            .Where(l => l.Status == ListingStatus.Published);
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var words = query.Search
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Take(MaxSearchWords)
+                .Select(w => w.ToLowerInvariant());
+
+            foreach (var word in words)
+            {
+                var w = word;
+                listings = listings.Where(l =>
+                    l.Title.ToLower().Contains(w) || l.Description.ToLower().Contains(w));
+            }
+        }
+
+        if (query.CategoryId is { } categoryId)
+        {
+            var categoryIds = await _db.Categories
+                .Where(c => c.Id == categoryId || c.ParentId == categoryId)
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+
+            listings = listings.Where(l => categoryIds.Contains(l.CategoryId));
+        }
+
+        if (query.PriceFrom is { } from)
+            listings = listings.Where(l => l.Price >= from);
+
+        if (query.PriceTo is { } to)
+            listings = listings.Where(l => l.Price <= to);
+
+        if (query.Condition is { } condition)
+            listings = listings.Where(l => l.Condition == condition);
+
+        if (!string.IsNullOrWhiteSpace(query.City))
+        {
+            var city = query.City.Trim().ToLowerInvariant();
+            listings = listings.Where(l => l.City.ToLower() == city);
+        }
+
+        if (query.Delivery == true)
+            listings = listings.Where(l => l.DeliveryAvailable);
+
+        if (query.SafeDeal == true)
+            listings = listings.Where(l => l.SafeDealAvailable);
+
+        var total = await listings.CountAsync(ct);
+
+        var ordered = query.Sort switch
+        {
+            CatalogSort.PriceAsc => listings
+                .OrderBy(l => l.Price == null)
+                .ThenBy(l => l.Price)
+                .ThenByDescending(l => l.PublishedAt)
+                .ThenBy(l => l.Id),
+            CatalogSort.PriceDesc => listings
+                .OrderBy(l => l.Price == null)
+                .ThenByDescending(l => l.Price)
+                .ThenByDescending(l => l.PublishedAt)
+                .ThenBy(l => l.Id),
+            _ => listings
+                .OrderByDescending(l => l.PublishedAt)
+                .ThenBy(l => l.Id)
+        };
+
+        var items = await ordered
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new CatalogItemDto(
+                l.Id,
+                l.Title,
+                l.Price,
+                l.IsNegotiable,
+                l.Condition,
+                l.City,
+                l.DeliveryAvailable,
+                l.SafeDealAvailable,
+                l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+                l.PublishedAt ?? l.CreatedAt))
+            .ToListAsync(ct);
+
+        return new CatalogPageDto(items, total, page, pageSize);
+    }
+}
