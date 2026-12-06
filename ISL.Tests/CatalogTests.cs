@@ -6,6 +6,7 @@ using Shouldly;
 using ISL.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ISL.Domain.Entities;
 
 namespace ISL.Tests;
 
@@ -347,5 +348,125 @@ public class CatalogTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
         var item = json.GetProperty("items")[0];
         item.GetProperty("mainImageUrl").GetString().ShouldNotBeNullOrWhiteSpace();
         item.GetProperty("publishedAt").GetDateTime().ShouldBeGreaterThan(DateTime.UtcNow.AddMinutes(-5));
+    }
+    
+        private async Task SetLastSeenAsync(Guid userId, DateTime lastSeenAt)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.SingleAsync(u => u.Id == userId);
+        user.LastSeenAt = lastSeenAt;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task UpdateProfileAsync(HttpClient client, string city, bool showPhone, bool showLastSeen)
+    {
+        var response = await client.PutAsJsonAsync("/api/me", new
+        {
+            firstName = "Тест",
+            lastName = "Тестовий",
+            city,
+            about = (string?)null,
+            showPhone,
+            showLastSeen
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Get_Published_ReturnsFullCardWithoutPhone()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog15@example.com", "+380501170015");
+        await UpdateProfileAsync(seller, "Дніпро", showPhone: true, showLastSeen: false);
+        var id = await PublishAsync(seller, "Cardmark15 коляска", description: "Опис картки");
+
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("title").GetString().ShouldBe("Cardmark15 коляска");
+        json.GetProperty("description").GetString().ShouldBe("Опис картки");
+        json.GetProperty("images").GetArrayLength().ShouldBe(1);
+
+        var path = json.GetProperty("categoryPath");
+        path.GetArrayLength().ShouldBe(2);
+        path[0].GetProperty("id").GetInt32().ShouldBe(RootCategoryId);
+        path[1].GetProperty("id").GetInt32().ShouldBe(LeafCategoryId);
+
+        var sellerJson = json.GetProperty("seller");
+        sellerJson.GetProperty("firstName").GetString().ShouldBe("Тест");
+        sellerJson.GetProperty("city").GetString().ShouldBe("Дніпро");
+        sellerJson.GetProperty("showPhone").GetBoolean().ShouldBeTrue();
+        sellerJson.TryGetProperty("phone", out _).ShouldBeFalse();
+        sellerJson.TryGetProperty("email", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Get_Draft_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog16@example.com", "+380501170016");
+        var id = await CreateDraftAsync(seller, "Cardmark16 чернетка");
+
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Get_Archived_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog17@example.com", "+380501170017");
+        var id = await PublishAsync(seller, "Cardmark17 архів");
+        (await seller.PostAsync($"/api/me/listings/{id}/deactivate", null))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Get_UnknownId_ReturnsNotFound()
+    {
+        var response = await factory.CreateClient().GetAsync($"/api/listings/{Guid.NewGuid()}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Get_SellerShowLastSeenFalse_HidesLastSeen()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog18@example.com", "+380501170018");
+        await UpdateProfileAsync(seller, "Київ", showPhone: false, showLastSeen: false);
+        var id = await PublishAsync(seller, "Cardmark18 приховано");
+
+        var first = await (await factory.CreateClient().GetAsync($"/api/listings/{id}"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var sellerId = first.GetProperty("seller").GetProperty("id").GetGuid();
+        await SetLastSeenAsync(sellerId, DateTime.UtcNow);
+
+        var json = await (await factory.CreateClient().GetAsync($"/api/listings/{id}"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        json.GetProperty("seller").GetProperty("lastSeenAt").ValueKind.ShouldBe(JsonValueKind.Null);
+        json.GetProperty("seller").GetProperty("showPhone").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Get_SellerShowLastSeenTrue_ReturnsLastSeen()
+    {
+        var seller = await CreateAuthorizedClientAsync("catalog19@example.com", "+380501170019");
+        await UpdateProfileAsync(seller, "Київ", showPhone: false, showLastSeen: true);
+        var id = await PublishAsync(seller, "Cardmark19 видно");
+
+        var first = await (await factory.CreateClient().GetAsync($"/api/listings/{id}"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var sellerId = first.GetProperty("seller").GetProperty("id").GetGuid();
+        await SetLastSeenAsync(sellerId, DateTime.UtcNow);
+
+        var json = await (await factory.CreateClient().GetAsync($"/api/listings/{id}"))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        json.GetProperty("seller").GetProperty("lastSeenAt").ValueKind.ShouldNotBe(JsonValueKind.Null);
     }
 }

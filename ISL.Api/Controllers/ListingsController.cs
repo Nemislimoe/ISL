@@ -22,6 +22,14 @@ public class ListingsController : ControllerBase
     {
         return Ok(await _catalogService.SearchAsync(query, ct));
     }
+    
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<PublicListingDto>> Get(Guid id, CancellationToken ct)
+    {
+        var listing = await _catalogService.GetAsync(id, ct);
+
+        return listing is null ? NotFound() : Ok(listing);
+    }
 
     [HttpGet("{id:guid}/phone")]
     [Authorize]

@@ -108,4 +108,55 @@ public class CatalogService : ICatalogService
 
         return new CatalogPageDto(items, total, page, pageSize);
     }
+    
+    public async Task<PublicListingDto?> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        var listing = await _db.Listings
+            .AsNoTracking()
+            .Include(l => l.Seller)
+            .Include(l => l.Images)
+            .Include(l => l.Category).ThenInclude(c => c.Parent)
+            .FirstOrDefaultAsync(l => l.Id == id && l.Status == ListingStatus.Published, ct);
+
+        if (listing is null)
+            return null;
+
+        var path = new List<CategoryPathItemDto>();
+        if (listing.Category.Parent is { } parent)
+            path.Add(new CategoryPathItemDto(parent.Id, parent.Name));
+        path.Add(new CategoryPathItemDto(listing.Category.Id, listing.Category.Name));
+
+        var seller = listing.Seller;
+        var sellerDto = new ListingSellerDto(
+            seller.Id,
+            seller.FirstName,
+            seller.LastName,
+            seller.AvatarUrl,
+            seller.City,
+            seller.CreatedAt,
+            seller.ShowPhone,
+            seller.ShowLastSeen ? seller.LastSeenAt : null);
+
+        var images = listing.Images
+            .OrderBy(i => i.SortOrder)
+            .Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder))
+            .ToList();
+
+        return new PublicListingDto(
+            listing.Id,
+            listing.Title,
+            listing.Description,
+            listing.Price,
+            listing.IsNegotiable,
+            listing.AcceptsExchange,
+            listing.Condition,
+            listing.City,
+            listing.DeliveryAvailable,
+            listing.SafeDealAvailable,
+            listing.Attributes,
+            images,
+            path,
+            sellerDto,
+            listing.PublishedAt ?? listing.CreatedAt);
+    }
 }

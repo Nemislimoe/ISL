@@ -3,4 +3,5 @@
 public interface ICatalogService
 {
     Task<CatalogPageDto> SearchAsync(CatalogQuery query, CancellationToken ct = default);
+    Task<PublicListingDto?> GetAsync(Guid id, CancellationToken ct = default);
 }
