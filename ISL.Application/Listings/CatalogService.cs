@@ -17,10 +17,12 @@ public class CatalogService : ICatalogService
         _db = db;
     }
 
-    public async Task<CatalogPageDto> SearchAsync(CatalogQuery query, CancellationToken ct = default)
+    public async Task<CatalogPageDto> SearchAsync(CatalogQuery query, Guid? userId, CancellationToken ct = default)
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var uid = userId ?? Guid.Empty;
+        var favorites = _db.Favorites.AsNoTracking();
 
         var listings = ApplySearch(
             _db.Listings.AsNoTracking().Where(l => l.Status == ListingStatus.Published),
@@ -89,13 +91,14 @@ public class CatalogService : ICatalogService
                 l.DeliveryAvailable,
                 l.SafeDealAvailable,
                 l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                l.PublishedAt ?? l.CreatedAt))
+                l.PublishedAt ?? l.CreatedAt,
+                favorites.Any(f => f.UserId == uid && f.ListingId == l.Id)))
             .ToListAsync(ct);
 
         return new CatalogPageDto(items, total, page, pageSize);
     }
 
-    public async Task<PublicListingDto?> GetAsync(Guid id, CancellationToken ct = default)
+    public async Task<PublicListingDto?> GetAsync(Guid id, Guid? userId, CancellationToken ct = default)
     {
         var listing = await _db.Listings
             .AsNoTracking()
@@ -128,6 +131,10 @@ public class CatalogService : ICatalogService
             .Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder))
             .ToList();
 
+        var uid = userId ?? Guid.Empty;
+        var isFavorite = await _db.Favorites
+            .AnyAsync(f => f.UserId == uid && f.ListingId == id, ct);
+
         return new PublicListingDto(
             listing.Id,
             listing.Title,
@@ -143,10 +150,11 @@ public class CatalogService : ICatalogService
             images,
             path,
             sellerDto,
-            listing.PublishedAt ?? listing.CreatedAt);
+            listing.PublishedAt ?? listing.CreatedAt,
+            isFavorite);
     }
 
-    public async Task<IReadOnlyList<CatalogItemDto>?> GetSimilarAsync(Guid id, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CatalogItemDto>?> GetSimilarAsync(Guid id, Guid? userId, CancellationToken ct = default)
     {
         var categoryId = await _db.Listings
             .AsNoTracking()
@@ -156,6 +164,9 @@ public class CatalogService : ICatalogService
 
         if (categoryId is null)
             return null;
+
+        var uid = userId ?? Guid.Empty;
+        var favorites = _db.Favorites.AsNoTracking();
 
         return await _db.Listings
             .AsNoTracking()
@@ -173,7 +184,8 @@ public class CatalogService : ICatalogService
                 l.DeliveryAvailable,
                 l.SafeDealAvailable,
                 l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                l.PublishedAt ?? l.CreatedAt))
+                l.PublishedAt ?? l.CreatedAt,
+                favorites.Any(f => f.UserId == uid && f.ListingId == l.Id)))
             .ToListAsync(ct);
     }
 

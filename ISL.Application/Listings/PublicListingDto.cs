@@ -17,4 +17,5 @@ public record PublicListingDto(
     IReadOnlyList<ListingImageDto> Images,
     IReadOnlyList<CategoryPathItemDto> CategoryPath,
     ListingSellerDto Seller,
-    DateTime PublishedAt);
+    DateTime PublishedAt,
+    bool IsFavorite);

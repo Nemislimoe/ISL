@@ -12,4 +12,5 @@ public record CatalogItemDto(
     bool DeliveryAvailable,
     bool SafeDealAvailable,
     string? MainImageUrl,
-    DateTime PublishedAt);
+    DateTime PublishedAt,
+    bool IsFavorite);

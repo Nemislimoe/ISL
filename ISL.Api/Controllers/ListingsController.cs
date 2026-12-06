@@ -20,7 +20,7 @@ public class ListingsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<CatalogPageDto>> Search([FromQuery] CatalogQuery query, CancellationToken ct)
     {
-        return Ok(await _catalogService.SearchAsync(query, ct));
+        return Ok(await _catalogService.SearchAsync(query, GetOptionalUserId(), ct));
     }
 
     [HttpGet("category-counts")]
@@ -33,7 +33,7 @@ public class ListingsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PublicListingDto>> Get(Guid id, CancellationToken ct)
     {
-        var listing = await _catalogService.GetAsync(id, ct);
+        var listing = await _catalogService.GetAsync(id, GetOptionalUserId(), ct);
 
         return listing is null ? NotFound() : Ok(listing);
     }
@@ -41,7 +41,7 @@ public class ListingsController : ControllerBase
     [HttpGet("{id:guid}/similar")]
     public async Task<ActionResult<IReadOnlyList<CatalogItemDto>>> GetSimilar(Guid id, CancellationToken ct)
     {
-        var items = await _catalogService.GetSimilarAsync(id, ct);
+        var items = await _catalogService.GetSimilarAsync(id, GetOptionalUserId(), ct);
 
         return items is null ? NotFound() : Ok(items);
     }
@@ -53,5 +53,11 @@ public class ListingsController : ControllerBase
         var phone = await _listingService.GetPhoneAsync(id, ct);
 
         return string.IsNullOrEmpty(phone) ? NotFound() : Ok(new { phone });
+    }
+
+    private Guid? GetOptionalUserId()
+    {
+        var sub = User.FindFirst("sub")?.Value;
+        return Guid.TryParse(sub, out var userId) ? userId : null;
     }
 }

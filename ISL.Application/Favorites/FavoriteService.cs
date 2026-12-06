@@ -92,7 +92,8 @@ public class FavoriteService : IFavoriteService
                 f.Listing.DeliveryAvailable,
                 f.Listing.SafeDealAvailable,
                 f.Listing.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                f.Listing.PublishedAt ?? f.Listing.CreatedAt))
+                f.Listing.PublishedAt ?? f.Listing.CreatedAt,
+                true))
             .ToListAsync(ct);
 
         return new CatalogPageDto(items, total, page, pageSize);

@@ -251,4 +251,107 @@ public class FavoriteTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         (await GetFavoritesAsync(other)).GetProperty("total").GetInt32().ShouldBe(0);
     }
+    
+        private static async Task<JsonElement> GetJsonAsync(HttpClient client, string url)
+    {
+        var response = await client.GetAsync(url);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static bool IsFavoriteOf(JsonElement catalog, Guid listingId) =>
+        catalog.GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("id").GetGuid() == listingId)
+            .GetProperty("isFavorite").GetBoolean();
+
+    [Fact]
+    public async Task Catalog_Authorized_MarksOnlyFavorites()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav11s@example.com", "+380501180020");
+        var buyer = await CreateAuthorizedClientAsync("fav11b@example.com", "+380501180021");
+        var liked = await PublishAsync(seller, "Favmark11 обране");
+        var other = await PublishAsync(seller, "Favmark11 звичайне");
+        await buyer.PutAsync($"/api/me/favorites/{liked}", null);
+
+        var json = await GetJsonAsync(buyer, "/api/listings?search=favmark11");
+
+        IsFavoriteOf(json, liked).ShouldBeTrue();
+        IsFavoriteOf(json, other).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Catalog_Guest_IsFavoriteFalse()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav12s@example.com", "+380501180022");
+        var buyer = await CreateAuthorizedClientAsync("fav12b@example.com", "+380501180023");
+        var id = await PublishAsync(seller, "Favmark12 коляска");
+        await buyer.PutAsync($"/api/me/favorites/{id}", null);
+
+        var json = await GetJsonAsync(factory.CreateClient(), "/api/listings?search=favmark12");
+
+        IsFavoriteOf(json, id).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Catalog_InvalidToken_IsTreatedAsGuest()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav13s@example.com", "+380501180024");
+        var id = await PublishAsync(seller, "Favmark13 коляска");
+
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid");
+
+        var json = await GetJsonAsync(client, "/api/listings?search=favmark13");
+
+        IsFavoriteOf(json, id).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Card_IsFavoritePerUser()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav14s@example.com", "+380501180025");
+        var buyer = await CreateAuthorizedClientAsync("fav14b@example.com", "+380501180026");
+        var other = await CreateAuthorizedClientAsync("fav14o@example.com", "+380501180027");
+        var id = await PublishAsync(seller, "Favmark14 коляска");
+        await buyer.PutAsync($"/api/me/favorites/{id}", null);
+
+        var forBuyer = await GetJsonAsync(buyer, $"/api/listings/{id}");
+        var forOther = await GetJsonAsync(other, $"/api/listings/{id}");
+        var forGuest = await GetJsonAsync(factory.CreateClient(), $"/api/listings/{id}");
+
+        forBuyer.GetProperty("isFavorite").GetBoolean().ShouldBeTrue();
+        forOther.GetProperty("isFavorite").GetBoolean().ShouldBeFalse();
+        forGuest.GetProperty("isFavorite").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Similar_MarksFavorites()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav15s@example.com", "+380501180028");
+        var buyer = await CreateAuthorizedClientAsync("fav15b@example.com", "+380501180029");
+        var current = await PublishAsync(seller, "Favmark15 поточне");
+        var liked = await PublishAsync(seller, "Favmark15 обране");
+        var other = await PublishAsync(seller, "Favmark15 звичайне");
+        await buyer.PutAsync($"/api/me/favorites/{liked}", null);
+
+        var json = await GetJsonAsync(buyer, $"/api/listings/{current}/similar");
+
+        var items = json.EnumerateArray().ToList();
+        items.Single(i => i.GetProperty("id").GetGuid() == liked).GetProperty("isFavorite").GetBoolean().ShouldBeTrue();
+        items.Single(i => i.GetProperty("id").GetGuid() == other).GetProperty("isFavorite").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task FavoritesList_ItemsAreMarkedFavorite()
+    {
+        var seller = await CreateAuthorizedClientAsync("fav16s@example.com", "+380501180030");
+        var buyer = await CreateAuthorizedClientAsync("fav16b@example.com", "+380501180031");
+        var id = await PublishAsync(seller, "Favmark16 коляска");
+        await buyer.PutAsync($"/api/me/favorites/{id}", null);
+
+        var json = await GetFavoritesAsync(buyer);
+
+        json.GetProperty("items")[0].GetProperty("isFavorite").GetBoolean().ShouldBeTrue();
+    }
 }
