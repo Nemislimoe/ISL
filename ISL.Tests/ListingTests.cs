@@ -966,4 +966,108 @@ public class ListingTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
         json.GetProperty("errors").GetArrayLength().ShouldBeGreaterThan(0);
     }
+    
+        private static async Task SetShowPhoneAsync(HttpClient client, bool showPhone)
+    {
+        var response = await client.PutAsJsonAsync("/api/me", new
+        {
+            firstName = "Тест",
+            lastName = "Тестовий",
+            city = "Київ",
+            about = (string?)null,
+            showPhone,
+            showLastSeen = true
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task GetPhone_ShowPhoneTrue_ReturnsPhoneToOtherUser()
+    {
+        var seller = await CreateAuthorizedClientAsync("listing54@example.com", "+380501160054");
+        var buyer = await CreateAuthorizedClientAsync("listing55@example.com", "+380501160055");
+        await SetShowPhoneAsync(seller, true);
+        var id = await CreatePublishedAsync(seller, "Коляска");
+
+        var response = await buyer.GetAsync($"/api/listings/{id}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        json.GetProperty("phone").GetString().ShouldBe("+380501160054");
+    }
+
+    [Fact]
+    public async Task GetPhone_ShowPhoneFalse_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("listing56@example.com", "+380501160056");
+        var buyer = await CreateAuthorizedClientAsync("listing57@example.com", "+380501160057");
+        await SetShowPhoneAsync(seller, false);
+        var id = await CreatePublishedAsync(seller, "Коляска");
+
+        var response = await buyer.GetAsync($"/api/listings/{id}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetPhone_WithoutToken_ReturnsUnauthorized()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/listings/{Guid.NewGuid()}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task GetPhone_DraftListing_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("listing58@example.com", "+380501160058");
+        var buyer = await CreateAuthorizedClientAsync("listing59@example.com", "+380501160059");
+        await SetShowPhoneAsync(seller, true);
+        var id = await CreateDraftAsync(seller);
+
+        var response = await buyer.GetAsync($"/api/listings/{id}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetPhone_DeactivatedListing_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("listing60@example.com", "+380501160060");
+        var buyer = await CreateAuthorizedClientAsync("listing61@example.com", "+380501160061");
+        await SetShowPhoneAsync(seller, true);
+        var id = await CreatePublishedAsync(seller, "Коляска");
+        (await seller.PostAsync($"/api/me/listings/{id}/deactivate", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var response = await buyer.GetAsync($"/api/listings/{id}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetPhone_UnknownListing_ReturnsNotFound()
+    {
+        var client = await CreateAuthorizedClientAsync("listing62@example.com", "+380501160062");
+
+        var response = await client.GetAsync($"/api/listings/{Guid.NewGuid()}/phone");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetPhone_AfterSellerHidesPhone_ReturnsNotFound()
+    {
+        var seller = await CreateAuthorizedClientAsync("listing63@example.com", "+380501160063");
+        var buyer = await CreateAuthorizedClientAsync("listing64@example.com", "+380501160064");
+        await SetShowPhoneAsync(seller, true);
+        var id = await CreatePublishedAsync(seller, "Коляска");
+        (await buyer.GetAsync($"/api/listings/{id}/phone")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await SetShowPhoneAsync(seller, false);
+
+        var response = await buyer.GetAsync($"/api/listings/{id}/phone");
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 }

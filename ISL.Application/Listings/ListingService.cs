@@ -321,6 +321,17 @@ public class ListingService : IListingService
         return new MyListingsPageDto(items, total, page, pageSize, counts);
     }
 
+    public async Task<string?> GetPhoneAsync(Guid listingId, CancellationToken ct = default)
+    {
+        return await _db.Listings
+            .AsNoTracking()
+            .Where(l => l.Id == listingId
+                        && l.Status == ListingStatus.Published
+                        && l.Seller.ShowPhone)
+            .Select(l => l.Seller.PhoneNumber)
+            .FirstOrDefaultAsync(ct);
+    }
+    
     // перевірка запиту: поля та категорія (повертає null, якщо все гаразд)
     private async Task<ListingResult?> CheckRequestAsync(SaveListingRequest request, CancellationToken ct)
     {
