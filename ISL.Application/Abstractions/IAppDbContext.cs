@@ -6,6 +6,7 @@ namespace ISL.Application.Abstractions;
 public interface IAppDbContext
 {
     DbSet<Category> Categories { get; }
+    DbSet<DeliveryAddress> DeliveryAddresses { get; }
     DbSet<EmailVerificationCode> EmailVerificationCodes { get; }
     DbSet<Favorite> Favorites { get; }
     DbSet<Listing> Listings { get; }
