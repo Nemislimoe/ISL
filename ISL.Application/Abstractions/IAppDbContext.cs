@@ -18,6 +18,7 @@ public interface IAppDbContext
     DbSet<Order> Orders { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<User> Users { get; }
+    DbSet<Review> Reviews { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

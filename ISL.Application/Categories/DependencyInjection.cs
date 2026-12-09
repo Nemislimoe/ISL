@@ -1,14 +1,15 @@
-﻿using ISL.Application.Auth;
+﻿using ISL.Application.Addresses;
+using ISL.Application.Auth;
+using ISL.Application.Cart;
 using ISL.Application.Categories;
 using ISL.Application.Favorites;
 using ISL.Application.Listings;
+using ISL.Application.Orders;
 using ISL.Application.Profile;
+using ISL.Application.Reviews;
+using ISL.Application.Sales;
 using ISL.Application.Sellers;
 using Microsoft.Extensions.DependencyInjection;
-using ISL.Application.Addresses;
-using ISL.Application.Cart;
-using ISL.Application.Orders;
-using ISL.Application.Sales;
 
 namespace ISL.Application;
 
@@ -27,7 +28,8 @@ public static class DependencyInjection
         services.AddScoped<IDeliveryAddressService, DeliveryAddressService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ISalesService, SalesService>();
-        services.AddScoped<ISL.Application.Profile.IAccountService, ISL.Application.Profile.AccountService>();
+        services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IReviewService, ReviewService>();
 
         return services;
     }
