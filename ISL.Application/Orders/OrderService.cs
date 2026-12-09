@@ -112,33 +112,36 @@ public class OrderService : IOrderService
 
     public async Task<OrderResult> PayAsync(Guid buyerId, Guid orderId, CancellationToken ct = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.Items)
-            .Include(o => o.Seller)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerId == buyerId, ct);
-
-        if (order is null)
+        var exists = await _db.Orders.AnyAsync(o => o.Id == orderId && o.BuyerId == buyerId, ct);
+        if (!exists)
             return OrderResult.Fail(OrderError.NotFound);
 
-        if (order.Status != OrderStatus.Placed
-            || order.PaymentStatus != PaymentStatus.Pending
-            || order.PaymentMethod == PaymentMethod.CashOnDelivery)
-            return OrderResult.Fail(OrderError.Conflict, ["Це замовлення не потребує оплати або вже оплачене."]);
+        var now = DateTime.UtcNow;
 
         // емуляція: картки не приймаємо, успіх гарантований
-        order.PaymentStatus = PaymentStatus.Paid;
-        order.PaidAt = DateTime.UtcNow;
+        // умова в самому UPDATE захищає від гонитви зі скасуванням і повторною оплатою
+        var updated = await _db.Orders
+            .Where(o => o.Id == orderId
+                        && o.BuyerId == buyerId
+                        && o.Status == OrderStatus.Placed
+                        && o.PaymentStatus == PaymentStatus.Pending
+                        && o.PaymentMethod != PaymentMethod.CashOnDelivery)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.PaymentStatus, PaymentStatus.Paid)
+                .SetProperty(o => o.PaidAt, now), ct);
 
-        await _db.SaveChangesAsync(ct);
+        if (updated == 0)
+            return OrderResult.Fail(OrderError.Conflict, ["Це замовлення не потребує оплати або вже оплачене."]);
 
-        return OrderResult.Ok(ToDto(order, $"{order.Seller.FirstName} {order.Seller.LastName}"));
+        var paid = await GetMineAsync(buyerId, orderId, ct);
+        return OrderResult.Ok(paid!);
     }
-    
-        public async Task<OrderResult> CancelAsync(Guid buyerId, Guid orderId, CancelOrderRequest request, CancellationToken ct = default)
+
+    public async Task<OrderResult> CancelAsync(Guid buyerId, Guid orderId, CancelOrderRequest request, CancellationToken ct = default)
     {
         var order = await _db.Orders
+            .AsNoTracking()
             .Include(o => o.Items)
-            .Include(o => o.Seller)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerId == buyerId, ct);
 
         if (order is null)
@@ -156,20 +159,28 @@ public class OrderService : IOrderService
         if (errors.Count > 0)
             return OrderResult.Fail(OrderError.ValidationFailed, errors);
 
-        if (order.Status != OrderStatus.Placed)
-            return OrderResult.Fail(OrderError.Conflict, ["Скасувати можна лише замовлення, яке ще не відправлено."]);
-
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
 
         var now = DateTime.UtcNow;
+        var reason = request.Reason;
+        var savedComment = string.IsNullOrEmpty(comment) ? null : comment;
 
-        order.Status = OrderStatus.Cancelled;
-        order.CancelledAt = now;
-        order.CancelReason = request.Reason;
-        order.CancelComment = string.IsNullOrEmpty(comment) ? null : comment;
+        // скасовуємо лише якщо замовлення досі Placed (продавець міг щойно відправити)
+        var updated = await _db.Orders
+            .Where(o => o.Id == orderId && o.BuyerId == buyerId && o.Status == OrderStatus.Placed)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Cancelled)
+                .SetProperty(o => o.CancelledAt, now)
+                .SetProperty(o => o.CancelReason, reason)
+                .SetProperty(o => o.CancelComment, savedComment), ct);
 
-        if (order.PaymentStatus == PaymentStatus.Paid)
-            order.PaymentStatus = PaymentStatus.Refunded;
+        if (updated == 0)
+            return OrderResult.Fail(OrderError.Conflict, ["Скасувати можна лише замовлення, яке ще не відправлено."]);
+
+        // рядок уже заблокований транзакцією, тому стан оплати тут актуальний
+        await _db.Orders
+            .Where(o => o.Id == orderId && o.PaymentStatus == PaymentStatus.Paid)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded), ct);
 
         // оголошення знову доступні, але лише ті, що досі зарезервовані цим замовленням
         var listingIds = order.Items.Select(i => i.ListingId).ToList();
@@ -179,13 +190,13 @@ public class OrderService : IOrderService
                 .SetProperty(l => l.Status, ListingStatus.Published)
                 .SetProperty(l => l.UpdatedAt, now), ct);
 
-        await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        return OrderResult.Ok(ToDto(order, $"{order.Seller.FirstName} {order.Seller.LastName}"));
+        var cancelled = await GetMineAsync(buyerId, orderId, ct);
+        return OrderResult.Ok(cancelled!);
     }
 
-        public async Task<OrderResult> ConfirmAsync(Guid buyerId, Guid orderId, CancellationToken ct = default)
+    public async Task<OrderResult> ConfirmAsync(Guid buyerId, Guid orderId, CancellationToken ct = default)
     {
         var order = await _db.Orders
             .AsNoTracking()
@@ -245,7 +256,7 @@ public class OrderService : IOrderService
         var confirmed = await GetMineAsync(buyerId, orderId, ct);
         return OrderResult.Ok(confirmed!);
     }
-    
+
     public async Task<OrdersPageDto> GetMineListAsync(Guid buyerId, OrderTab tab, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
