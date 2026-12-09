@@ -6,5 +6,6 @@ public enum CancelReason
     FoundCheaper,
     OrderedByMistake,
     TooLong,
-    Other
+    Other,
+    SellerDeleted
 }

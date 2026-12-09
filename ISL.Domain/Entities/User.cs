@@ -14,4 +14,5 @@ public class User : IdentityUser<Guid>
     public bool ShowPhone { get; set; }
     public bool ShowLastSeen { get; set; }
     public DateTime? LastSeenAt { get; set; }
+    public DateTime? DeletedAt { get; set; }
 }

@@ -110,7 +110,7 @@ public class ProfileService : IProfileService
 
     public async Task<PublicProfileDto?> GetPublicAsync(Guid userId, CancellationToken ct = default)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null, ct);
 
         return user is null
             ? null

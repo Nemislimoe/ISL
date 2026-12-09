@@ -7,6 +7,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using Microsoft.Extensions.FileProviders;
+using ISL.Application.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,21 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = "sub",
             RoleClaimType = System.Security.Claims.ClaimTypes.Role
+        };
+        
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<IAppDbContext>();
+                var sub = context.Principal?.FindFirst("sub")?.Value;
+
+                // токен видаленого акаунта перестає діяти одразу
+                if (!Guid.TryParse(sub, out var userId)
+                    || !await db.Users.AnyAsync(u => u.Id == userId && u.DeletedAt == null,
+                        context.HttpContext.RequestAborted))
+                    context.Fail("Account deleted.");
+            }
         };
     });
 builder.Services.AddAuthorization();

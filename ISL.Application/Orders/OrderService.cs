@@ -146,7 +146,7 @@ public class OrderService : IOrderService
 
         var errors = new List<string>();
 
-        if (request.Reason is null || !Enum.IsDefined(request.Reason.Value))
+        if (request.Reason is null or CancelReason.SellerDeleted || !Enum.IsDefined(request.Reason.Value))
             errors.Add("Вкажіть причину скасування.");
 
         var comment = request.Comment?.Trim();

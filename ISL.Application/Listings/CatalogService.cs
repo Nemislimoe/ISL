@@ -106,7 +106,7 @@ public class CatalogService : ICatalogService
     {
         var exists = await _db.Users
             .AsNoTracking()
-            .AnyAsync(u => u.Id == sellerId, ct);
+            .AnyAsync(u => u.Id == sellerId && u.DeletedAt == null, ct);
 
         if (!exists)
             return null;

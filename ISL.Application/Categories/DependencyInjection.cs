@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IDeliveryAddressService, DeliveryAddressService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ISalesService, SalesService>();
+        services.AddScoped<ISL.Application.Profile.IAccountService, ISL.Application.Profile.AccountService>();
 
         return services;
     }
