@@ -281,13 +281,13 @@ public class ListingService : IListingService
             byStatus.Where(x => statuses.Contains(x.Status)).Sum(x => x.Count);
 
         var counts = new ListingCountsDto(
-            CountOf(ListingStatus.Published),
+            CountOf(ListingStatus.Published, ListingStatus.Reserved),
             CountOf(ListingStatus.Draft, ListingStatus.Archived),
             CountOf(ListingStatus.Sold));
 
         IQueryable<Listing> query = tab switch
         {
-            ListingTab.Active => mine.Where(l => l.Status == ListingStatus.Published),
+            ListingTab.Active => mine.Where(l => l.Status == ListingStatus.Published || l.Status == ListingStatus.Reserved),
             ListingTab.Sold => mine.Where(l => l.Status == ListingStatus.Sold),
             _ => mine.Where(l => l.Status == ListingStatus.Draft || l.Status == ListingStatus.Archived)
         };

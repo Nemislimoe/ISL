@@ -5,5 +5,6 @@ public enum ListingStatus
     Draft,
     Published,
     Sold,
-    Archived
+    Archived,
+    Reserved
 }
