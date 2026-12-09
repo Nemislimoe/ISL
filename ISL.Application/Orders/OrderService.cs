@@ -185,6 +185,67 @@ public class OrderService : IOrderService
         return OrderResult.Ok(ToDto(order, $"{order.Seller.FirstName} {order.Seller.LastName}"));
     }
 
+        public async Task<OrderResult> ConfirmAsync(Guid buyerId, Guid orderId, CancellationToken ct = default)
+    {
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerId == buyerId, ct);
+
+        if (order is null)
+            return OrderResult.Fail(OrderError.NotFound);
+
+        var isMeetup = order.DeliveryMethod == DeliveryMethod.Meetup;
+        var canConfirm = order.Status is OrderStatus.Shipped or OrderStatus.InTransit
+                         || (isMeetup && order.Status == OrderStatus.Placed);
+        if (!canConfirm)
+            return OrderResult.Fail(OrderError.Conflict, ["Підтвердити отримання можна лише для відправленого замовлення."]);
+
+        var isCashOnDelivery = order.PaymentMethod == PaymentMethod.CashOnDelivery;
+        if (!isCashOnDelivery && order.PaymentStatus != PaymentStatus.Paid)
+            return OrderResult.Fail(OrderError.Conflict, ["Спочатку оплатіть замовлення."]);
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var now = DateTime.UtcNow;
+
+        // умова статусу захищає від гонитви зі скасуванням, «передано перевізнику» і повторним підтвердженням
+        var updated = await _db.Orders
+            .Where(o => o.Id == orderId
+                        && o.BuyerId == buyerId
+                        && (o.Status == OrderStatus.Shipped
+                            || o.Status == OrderStatus.InTransit
+                            || (o.Status == OrderStatus.Placed && o.DeliveryMethod == DeliveryMethod.Meetup)))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Delivered)
+                .SetProperty(o => o.DeliveredAt, now), ct);
+
+        if (updated == 0)
+            return OrderResult.Fail(OrderError.Conflict, ["Підтвердити отримання вже неможливо."]);
+
+        // післяплата: гроші передано при отриманні
+        if (isCashOnDelivery)
+        {
+            await _db.Orders
+                .Where(o => o.Id == orderId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.PaymentStatus, PaymentStatus.Paid)
+                    .SetProperty(o => o.PaidAt, now), ct);
+        }
+
+        var listingIds = order.Items.Select(i => i.ListingId).ToList();
+        await _db.Listings
+            .Where(l => listingIds.Contains(l.Id) && l.Status == ListingStatus.Reserved)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(l => l.Status, ListingStatus.Sold)
+                .SetProperty(l => l.UpdatedAt, now), ct);
+
+        await transaction.CommitAsync(ct);
+
+        var confirmed = await GetMineAsync(buyerId, orderId, ct);
+        return OrderResult.Ok(confirmed!);
+    }
+    
     public async Task<OrdersPageDto> GetMineListAsync(Guid buyerId, OrderTab tab, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);

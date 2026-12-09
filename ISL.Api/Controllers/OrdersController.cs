@@ -96,4 +96,20 @@ public class OrdersController : ControllerBase
             _ => BadRequest(new { errors = result.Errors ?? new List<string>() })
         };
     }
+    
+    [HttpPost("{id:guid}/confirm")]
+    public async Task<IActionResult> Confirm(Guid id, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await _orderService.ConfirmAsync(userId, id, ct);
+
+        return result.Error switch
+        {
+            OrderError.None => Ok(result.Order),
+            OrderError.NotFound => NotFound(),
+            _ => Conflict(new { errors = result.Errors ?? new List<string>() })
+        };
+    }
 }

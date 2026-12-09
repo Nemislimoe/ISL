@@ -7,4 +7,5 @@ public interface IOrderService
     Task<OrdersPageDto> GetMineListAsync(Guid buyerId, OrderTab tab, string? search, int page, int pageSize, CancellationToken ct = default);
     Task<OrderDto?> GetMineAsync(Guid buyerId, Guid orderId, CancellationToken ct = default);
     Task<OrderResult> CancelAsync(Guid buyerId, Guid orderId, CancelOrderRequest request, CancellationToken ct = default);
+    Task<OrderResult> ConfirmAsync(Guid buyerId, Guid orderId, CancellationToken ct = default);
 }
