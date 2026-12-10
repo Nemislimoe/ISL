@@ -231,4 +231,48 @@ public class ReviewTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         (await ReviewAsync(buyer, id, 5)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
+    
+    private static async Task<JsonElement> OrderDetailsAsync(HttpClient buyer, Guid id) =>
+        await (await buyer.GetAsync($"/api/orders/{id}")).Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task Details_NotDelivered_CannotReview()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await OrderAsync(seller, buyer, "Revmark9 коляска");
+
+        var json = await OrderDetailsAsync(buyer, id);
+
+        json.GetProperty("canReview").GetBoolean().ShouldBeFalse();
+        json.GetProperty("review").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Details_Delivered_CanReviewOnlyUntilReviewed()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await DeliveredOrderAsync(seller, buyer, "Revmark10 коляска");
+        (await OrderDetailsAsync(buyer, id)).GetProperty("canReview").GetBoolean().ShouldBeTrue();
+
+        (await ReviewAsync(buyer, id, 4, "Добре")).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var json = await OrderDetailsAsync(buyer, id);
+        json.GetProperty("canReview").GetBoolean().ShouldBeFalse();
+        json.GetProperty("review").GetProperty("rating").GetInt32().ShouldBe(4);
+        json.GetProperty("review").GetProperty("comment").GetString().ShouldBe("Добре");
+    }
+
+    [Fact]
+    public async Task Details_DeletedSeller_CannotReview()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await DeliveredOrderAsync(seller, buyer, "Revmark11 коляска");
+        (await seller.PostAsJsonAsync("/api/me/delete", new { password = "Test1234" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await OrderDetailsAsync(buyer, id)).GetProperty("canReview").GetBoolean().ShouldBeFalse();
+    }
 }

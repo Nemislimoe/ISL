@@ -2,6 +2,7 @@
 using ISL.Application.Abstractions;
 using ISL.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using ISL.Application.Reviews;
 
 namespace ISL.Application.Orders;
 
@@ -330,7 +331,24 @@ public class OrderService : IOrderService
             .Include(o => o.Seller)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerId == buyerId, ct);
 
-        return order is null ? null : ToDto(order, $"{order.Seller.FirstName} {order.Seller.LastName}");
+        if (order is null)
+            return null;
+
+        var review = await _db.Reviews
+            .AsNoTracking()
+            .Where(r => r.OrderId == orderId)
+            .Select(r => new ReviewDto(r.Id, r.Rating, r.Comment, r.CreatedAt))
+            .FirstOrDefaultAsync(ct);
+
+        var canReview = order.Status == OrderStatus.Delivered
+                        && order.Seller.DeletedAt == null
+                        && review is null;
+
+        return ToDto(order, $"{order.Seller.FirstName} {order.Seller.LastName}") with
+        {
+            CanReview = canReview,
+            Review = review
+        };
     }
 
     private static List<string> ValidateRequest(CheckoutRequest request)

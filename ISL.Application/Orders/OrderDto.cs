@@ -1,4 +1,5 @@
-﻿using ISL.Domain.Entities;
+﻿using ISL.Application.Reviews;
+using ISL.Domain.Entities;
 
 namespace ISL.Application.Orders;
 
@@ -23,4 +24,6 @@ public record OrderDto(
     DateTime? InTransitAt,
     DateTime? DeliveredAt,
     DateTime? CancelledAt,
-    List<OrderItemDto> Items);
+    List<OrderItemDto> Items,
+    bool CanReview = false,
+    ReviewDto? Review = null);
