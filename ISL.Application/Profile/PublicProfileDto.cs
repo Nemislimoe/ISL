@@ -7,4 +7,6 @@ public record PublicProfileDto(
     string? City,
     string? About,
     string? AvatarUrl,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    double? Rating,
+    int ReviewsCount);

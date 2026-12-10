@@ -1,6 +1,7 @@
 ﻿using ISL.Application.Abstractions;
 using ISL.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using ISL.Application.Reviews;
 
 namespace ISL.Application.Listings;
 
@@ -132,6 +133,10 @@ public class CatalogService : ICatalogService
         path.Add(new CategoryPathItemDto(listing.Category.Id, listing.Category.Name));
 
         var seller = listing.Seller;
+        var sellerReviews = _db.Reviews.AsNoTracking().Where(r => r.SellerId == seller.Id);
+        var rating = await sellerReviews.AverageAsync(r => (double?)r.Rating, ct);
+        var reviewsCount = await sellerReviews.CountAsync(ct);
+
         var sellerDto = new ListingSellerDto(
             seller.Id,
             seller.FirstName,
@@ -140,7 +145,9 @@ public class CatalogService : ICatalogService
             seller.City,
             seller.CreatedAt,
             seller.ShowPhone,
-            seller.ShowLastSeen ? seller.LastSeenAt : null);
+            seller.ShowLastSeen ? seller.LastSeenAt : null,
+            RatingRounding.Round(rating),
+            reviewsCount);
 
         var images = listing.Images
             .OrderBy(i => i.SortOrder)

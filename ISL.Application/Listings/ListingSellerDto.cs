@@ -8,4 +8,6 @@ public record ListingSellerDto(
     string? City,
     DateTime MemberSince,
     bool ShowPhone,
-    DateTime? LastSeenAt);
+    DateTime? LastSeenAt,
+    double? Rating,
+    int ReviewsCount);

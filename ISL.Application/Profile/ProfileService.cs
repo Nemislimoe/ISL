@@ -2,6 +2,7 @@
 using ISL.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using ISL.Application.Reviews;
 
 namespace ISL.Application.Profile;
 
@@ -112,16 +113,23 @@ public class ProfileService : IProfileService
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null, ct);
 
-        return user is null
-            ? null
-            : new PublicProfileDto(
-                user.Id,
-                user.FirstName,
-                user.LastName,
-                user.City,
-                user.About,
-                user.AvatarUrl,
-                user.CreatedAt);
+        if (user is null)
+            return null;
+
+        var reviews = _db.Reviews.AsNoTracking().Where(r => r.SellerId == userId);
+        var rating = await reviews.AverageAsync(r => (double?)r.Rating, ct);
+        var reviewsCount = await reviews.CountAsync(ct);
+
+        return new PublicProfileDto(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            user.City,
+            user.About,
+            user.AvatarUrl,
+            user.CreatedAt,
+            RatingRounding.Round(rating),
+            reviewsCount);
     }
     
     public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default)

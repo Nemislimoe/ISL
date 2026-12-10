@@ -376,4 +376,48 @@ public class ReviewTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
         after.GetProperty("sellerRating").GetDouble().ShouldBe(4.3);
         after.GetProperty("sellerReviewsCount").GetInt32().ShouldBe(3);
     }
+    
+    [Fact]
+    public async Task ProfileAndListing_WithoutReviews_ShowNoRating()
+    {
+        var seller = await NewUserAsync();
+        var listing = await PublishAsync(seller, "Revmark17 коляска");
+        var anonymous = factory.CreateClient();
+
+        var sellerJson = (await anonymous.GetFromJsonAsync<JsonElement>($"/api/listings/{listing}"))
+            .GetProperty("seller");
+        var sellerId = sellerJson.GetProperty("id").GetGuid();
+        var profile = await anonymous.GetFromJsonAsync<JsonElement>($"/api/users/{sellerId}");
+
+        foreach (var json in new[] { sellerJson, profile })
+        {
+            json.GetProperty("rating").ValueKind.ShouldBe(JsonValueKind.Null);
+            json.GetProperty("reviewsCount").GetInt32().ShouldBe(0);
+        }
+    }
+
+    [Fact]
+    public async Task ProfileAndListing_ShowSellerRating()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        foreach (var rating in new[] { 5, 4 })
+        {
+            var id = await DeliveredOrderAsync(seller, buyer, "Revmark18 коляска");
+            (await ReviewAsync(buyer, id, rating)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+        var listing = await PublishAsync(seller, "Revmark18 нова");
+        var anonymous = factory.CreateClient();
+
+        var sellerJson = (await anonymous.GetFromJsonAsync<JsonElement>($"/api/listings/{listing}"))
+            .GetProperty("seller");
+        var sellerId = sellerJson.GetProperty("id").GetGuid();
+        var profile = await anonymous.GetFromJsonAsync<JsonElement>($"/api/users/{sellerId}");
+
+        foreach (var json in new[] { sellerJson, profile })
+        {
+            json.GetProperty("rating").GetDouble().ShouldBe(4.5);
+            json.GetProperty("reviewsCount").GetInt32().ShouldBe(2);
+        }
+    }
 }
