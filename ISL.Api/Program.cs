@@ -9,6 +9,8 @@ using Scalar.AspNetCore;
 using Microsoft.Extensions.FileProviders;
 using ISL.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -55,7 +57,7 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(o => o.Filters.Add<ISL.Api.Errors.ProblemDetailsErrorsFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(
         new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
@@ -64,8 +66,33 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var problem = context.ProblemDetails;
+    if (problem is HttpValidationProblemDetails)
+        return;
+
+    string[] errors = problem.Status == 500 ? ["Внутрішня помилка сервера."] : [];
+    problem.Extensions.TryAdd("errors", errors);
+});
+
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var factory = context.HttpContext.RequestServices.GetRequiredService<ProblemDetailsFactory>();
+        var problem = factory.CreateProblemDetails(context.HttpContext, 400);
+        problem.Extensions["errors"] = context.ModelState.Values
+            .SelectMany(v => v.Errors)
+            .Select(e => e.ErrorMessage)
+            .ToArray();
+        return new BadRequestObjectResult(problem);
+    });
+
 var app = builder.Build();
 await RoleSeeder.SeedAsync(app.Services);
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment()) {
 
