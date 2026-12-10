@@ -275,4 +275,82 @@ public class ReviewTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
 
         (await OrderDetailsAsync(buyer, id)).GetProperty("canReview").GetBoolean().ShouldBeFalse();
     }
+    
+        private static async Task<Guid> SellerIdAsync(HttpClient buyer, Guid orderId) =>
+        (await OrderDetailsAsync(buyer, orderId)).GetProperty("sellerId").GetGuid();
+
+    private async Task<JsonElement> SellerReviewsAsync(Guid sellerId, string query = "") =>
+        await factory.CreateClient().GetFromJsonAsync<JsonElement>($"/api/sellers/{sellerId}/reviews{query}");
+
+    [Fact]
+    public async Task List_IsPublicAndShowsAuthorAndItems()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await DeliveredOrderAsync(seller, buyer, "Revmark12 коляска");
+        var sellerId = await SellerIdAsync(buyer, id);
+        (await SellerReviewsAsync(sellerId)).GetProperty("total").GetInt32().ShouldBe(0);
+
+        (await ReviewAsync(buyer, id, 5, "Супер")).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var review = (await SellerReviewsAsync(sellerId)).GetProperty("items")[0];
+        review.GetProperty("authorName").GetString().ShouldBe("Тест Т.");
+        review.GetProperty("rating").GetInt32().ShouldBe(5);
+        review.GetProperty("comment").GetString().ShouldBe("Супер");
+        review.GetProperty("items")[0].GetString().ShouldBe("Revmark12 коляска");
+    }
+
+    [Fact]
+    public async Task List_PaginatesNewestFirst()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var first = await DeliveredOrderAsync(seller, buyer, "Revmark13 перше");
+        var second = await DeliveredOrderAsync(seller, buyer, "Revmark13 друге");
+        (await ReviewAsync(buyer, first, 3)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await ReviewAsync(buyer, second, 4)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        var sellerId = await SellerIdAsync(buyer, first);
+
+        var page1 = await SellerReviewsAsync(sellerId, "?pageSize=1");
+        var page2 = await SellerReviewsAsync(sellerId, "?page=2&pageSize=1");
+
+        page1.GetProperty("total").GetInt32().ShouldBe(2);
+        page1.GetProperty("items")[0].GetProperty("rating").GetInt32().ShouldBe(4);
+        page2.GetProperty("items")[0].GetProperty("rating").GetInt32().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task List_DeletedAuthor_KeepsReviewAnonymized()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await DeliveredOrderAsync(seller, buyer, "Revmark14 коляска");
+        var sellerId = await SellerIdAsync(buyer, id);
+        (await ReviewAsync(buyer, id, 5)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        (await buyer.PostAsJsonAsync("/api/me/delete", new { password = "Test1234" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var json = await SellerReviewsAsync(sellerId);
+        json.GetProperty("total").GetInt32().ShouldBe(1);
+        json.GetProperty("items")[0].GetProperty("authorName").GetString().ShouldBe("Видалений користувач");
+    }
+
+    [Fact]
+    public async Task List_UnknownOrDeletedSeller_ReturnsNotFound()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var id = await DeliveredOrderAsync(seller, buyer, "Revmark15 коляска");
+        var sellerId = await SellerIdAsync(buyer, id);
+        (await seller.PostAsJsonAsync("/api/me/delete", new { password = "Test1234" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var anonymous = factory.CreateClient();
+
+        (await anonymous.GetAsync($"/api/sellers/{sellerId}/reviews"))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync($"/api/sellers/{Guid.NewGuid()}/reviews"))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 }

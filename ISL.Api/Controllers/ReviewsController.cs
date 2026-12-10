@@ -31,6 +31,18 @@ public class ReviewsController : ControllerBase
             _ => BadRequest(new { errors = result.Errors })
         };
     }
+    
+    [AllowAnonymous]
+    [HttpGet("api/sellers/{sellerId:guid}/reviews")]
+    public async Task<IActionResult> GetBySeller(
+        Guid sellerId, CancellationToken ct, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    {
+        var result = await _reviews.GetBySellerAsync(sellerId, page, pageSize, ct);
+
+        return result is null
+            ? NotFound(new { errors = new[] { "Продавця не знайдено." } })
+            : Ok(result);
+    }
 
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirst("sub")?.Value, out userId);
