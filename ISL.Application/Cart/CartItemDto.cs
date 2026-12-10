@@ -13,4 +13,6 @@ public record CartItemDto(
     bool DeliveryAvailable,
     bool SafeDealAvailable,
     bool IsAvailable,
-    DateTime AddedAt);
+    DateTime AddedAt,
+    double? SellerRating,
+    int SellerReviewsCount);

@@ -1,6 +1,7 @@
 ﻿using ISL.Application.Abstractions;
 using ISL.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using ISL.Application.Reviews;
 
 namespace ISL.Application.Cart;
 
@@ -15,7 +16,9 @@ public class CartService : ICartService
 
     public async Task<List<CartItemDto>> GetMineAsync(Guid userId, CancellationToken ct = default)
     {
-        return await _db.CartItems
+        var reviews = _db.Reviews.AsNoTracking();
+
+        var items = await _db.CartItems
             .AsNoTracking()
             .Where(c => c.UserId == userId)
             .OrderByDescending(c => c.CreatedAt)
@@ -33,8 +36,14 @@ public class CartService : ICartService
                 c.Listing.DeliveryAvailable,
                 c.Listing.SafeDealAvailable,
                 c.Listing.Status == ListingStatus.Published,
-                c.CreatedAt))
+                c.CreatedAt,
+                reviews.Where(r => r.SellerId == c.Listing.SellerId).Average(r => (double?)r.Rating),
+                reviews.Count(r => r.SellerId == c.Listing.SellerId)))
             .ToListAsync(ct);
+
+        return items
+            .Select(i => i with { SellerRating = RatingRounding.Round(i.SellerRating) })
+            .ToList();
     }
 
     public async Task<CartError> AddAsync(Guid userId, Guid listingId, CancellationToken ct = default)

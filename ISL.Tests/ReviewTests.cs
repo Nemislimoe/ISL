@@ -353,4 +353,27 @@ public class ReviewTests(IslApiFactory factory) : IClassFixture<IslApiFactory>
         (await anonymous.GetAsync($"/api/sellers/{Guid.NewGuid()}/reviews"))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+    
+    [Fact]
+    public async Task Cart_ShowsRoundedSellerRating()
+    {
+        var seller = await NewUserAsync();
+        var buyer = await NewUserAsync();
+        var listing = await PublishAsync(seller, "Revmark16 у кошику");
+        (await buyer.PutAsync($"/api/me/cart/{listing}", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var before = (await buyer.GetFromJsonAsync<JsonElement>("/api/me/cart"))[0];
+        before.GetProperty("sellerRating").ValueKind.ShouldBe(JsonValueKind.Null);
+        before.GetProperty("sellerReviewsCount").GetInt32().ShouldBe(0);
+
+        foreach (var rating in new[] { 5, 4, 4 })
+        {
+            var id = await DeliveredOrderAsync(seller, buyer, "Revmark16 коляска");
+            (await ReviewAsync(buyer, id, rating)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        var after = (await buyer.GetFromJsonAsync<JsonElement>("/api/me/cart"))[0];
+        after.GetProperty("sellerRating").GetDouble().ShouldBe(4.3);
+        after.GetProperty("sellerReviewsCount").GetInt32().ShouldBe(3);
+    }
 }
