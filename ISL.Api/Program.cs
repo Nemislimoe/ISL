@@ -59,6 +59,10 @@ builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(
         new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+    .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 
 var app = builder.Build();
 await RoleSeeder.SeedAsync(app.Services);
@@ -68,6 +72,8 @@ if (app.Environment.IsDevelopment()) {
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+
+app.UseCors();
 
 var storageRoot = Path.GetFullPath(builder.Configuration["Storage:RootPath"] ?? "uploads");
 Directory.CreateDirectory(storageRoot);
