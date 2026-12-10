@@ -28,7 +28,8 @@ public class IslApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 ["ConnectionStrings:Default"] = _db.GetConnectionString(),
                 ["Jwt:Key"] = "tests-only-signing-key-at-least-32-characters-long",
-                ["Storage:RootPath"] = _storageRoot
+                ["Storage:RootPath"] = _storageRoot,
+                ["RateLimiting:AuthPermitLimit"] = "100000"
             });
         });
 

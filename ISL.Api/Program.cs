@@ -11,6 +11,7 @@ using ISL.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -72,7 +73,12 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
     if (problem is HttpValidationProblemDetails)
         return;
 
-    string[] errors = problem.Status == 500 ? ["Внутрішня помилка сервера."] : [];
+    string[] errors = problem.Status switch
+    {
+        429 => ["Забагато спроб. Спробуйте за хвилину."],
+        500 => ["Внутрішня помилка сервера."],
+        _ => []
+    };
     problem.Extensions.TryAdd("errors", errors);
 });
 
@@ -88,6 +94,19 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         return new BadRequestObjectResult(problem);
     });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = context.RequestServices.GetRequiredService<IConfiguration>()
+                .GetValue("RateLimiting:AuthPermitLimit", 10),
+            Window = TimeSpan.FromMinutes(1)
+        }));
+});
+
 var app = builder.Build();
 await RoleSeeder.SeedAsync(app.Services);
 
@@ -101,6 +120,7 @@ if (app.Environment.IsDevelopment()) {
 }
 
 app.UseCors();
+app.UseRateLimiter();
 
 var storageRoot = Path.GetFullPath(builder.Configuration["Storage:RootPath"] ?? "uploads");
 Directory.CreateDirectory(storageRoot);
