@@ -404,6 +404,9 @@ public class ListingService : IListingService
     private static List<string> Validate(SaveListingRequest request)
     {
         var errors = new List<string>();
+        
+        if (request.Condition is { } condition && !Enum.IsDefined(condition))
+            errors.Add("Невірний стан речі.");
 
         if ((request.Title?.Trim().Length ?? 0) > MaxTitle)
             errors.Add($"Назва має бути не довшою за {MaxTitle} символів.");
