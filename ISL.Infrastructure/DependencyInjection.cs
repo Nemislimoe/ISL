@@ -29,7 +29,14 @@ public static class DependencyInjection
             options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
-        services.AddScoped<IEmailSender, ConsoleEmailSender>();
+        // якщо пошта не налаштована, лист друкується в консолі
+        services.AddScoped<IEmailSender>(sp =>
+        {
+            var config = sp.GetRequiredService<IConfiguration>();
+            return string.IsNullOrWhiteSpace(config["Email:Username"])
+                ? ActivatorUtilities.CreateInstance<ConsoleEmailSender>(sp)
+                : new SmtpEmailSender(config);
+        });
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<ITokenService, TokenService>();
 
