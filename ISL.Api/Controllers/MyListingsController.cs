@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me/listings")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class MyListingsController : ControllerBase
 {
     private const long MaxImageBytes = 10 * 1024 * 1024;
@@ -19,6 +20,7 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<MyListingsPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] ListingTab tab = ListingTab.Active,
         [FromQuery] string? search = null,
@@ -35,6 +37,8 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(SaveListingRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -52,6 +56,8 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -63,6 +69,10 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, SaveListingRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -82,6 +92,10 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/publish")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Publish(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -99,6 +113,9 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/deactivate")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -115,6 +132,10 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/activate")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Activate(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -132,6 +153,11 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/images")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [RequestSizeLimit(MaxImageBytes + 1024 * 1024)]
     public async Task<IActionResult> AddImage(Guid id, IFormFile? file, CancellationToken ct)
     {
@@ -157,6 +183,10 @@ public class MyListingsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}/images/{imageId:guid}")]
+    [ProducesResponseType<ListingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteImage(Guid id, Guid imageId, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

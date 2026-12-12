@@ -9,6 +9,8 @@ namespace ISL.Api.Controllers;
 public class UsersController(IProfileService profileService, ICatalogService catalogService) : ControllerBase
 {
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<PublicProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPublic(Guid id, CancellationToken ct)
     {
         var profile = await profileService.GetPublicAsync(id, ct);
@@ -17,6 +19,8 @@ public class UsersController(IProfileService profileService, ICatalogService cat
     }
 
     [HttpGet("{id:guid}/listings")]
+    [ProducesResponseType<CatalogPageDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CatalogPageDto>> GetListings(
         Guid id, [FromQuery] CatalogQuery query, CancellationToken ct)
     {
