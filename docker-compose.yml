@@ -11,5 +11,22 @@
     volumes:
       - isl_pgdata:/var/lib/postgresql/data
 
+  api:
+    build: .
+    container_name: isl-api
+    profiles: ["api"]
+    restart: on-failure
+    depends_on:
+      - postgres
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=isl;Username=isl;Password=isl_dev_password"
+      Jwt__Key: ${JWT_KEY:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - isl_uploads:/app/uploads
+
 volumes:
   isl_pgdata:
+  isl_uploads:
