@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/orders")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orderService;
@@ -17,6 +18,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<OrdersPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] OrderTab tab = OrderTab.All,
         [FromQuery] string? search = null,
@@ -31,6 +33,8 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -42,6 +46,10 @@ public class OrdersController : ControllerBase
     }
     
     [HttpPost("checkout")]
+    [ProducesResponseType<List<OrderDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Checkout(CheckoutRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -59,6 +67,9 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("{id:guid}/pay")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Pay(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -81,6 +92,10 @@ public class OrdersController : ControllerBase
     }
     
     [HttpPost("{id:guid}/cancel")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Cancel(Guid id, CancelOrderRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -98,6 +113,9 @@ public class OrdersController : ControllerBase
     }
     
     [HttpPost("{id:guid}/confirm")]
+    [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me/cart")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class CartController : ControllerBase
 {
     private readonly ICartService _cartService;
@@ -17,6 +18,7 @@ public class CartController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<List<CartItemDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -26,6 +28,9 @@ public class CartController : ControllerBase
     }
 
     [HttpPut("{listingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Add(Guid listingId, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -42,6 +47,7 @@ public class CartController : ControllerBase
     }
 
     [HttpDelete("{listingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(Guid listingId, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

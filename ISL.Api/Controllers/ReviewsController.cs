@@ -16,6 +16,11 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpPost("api/orders/{orderId:guid}/review")]
+    [ProducesResponseType<ReviewDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(Guid orderId, CreateReviewRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -34,6 +39,8 @@ public class ReviewsController : ControllerBase
     
     [AllowAnonymous]
     [HttpGet("api/sellers/{sellerId:guid}/reviews")]
+    [ProducesResponseType<SellerReviewsPageDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetBySeller(
         Guid sellerId, CancellationToken ct, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     {

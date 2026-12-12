@@ -8,6 +8,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me/favorites")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class FavoritesController : ControllerBase
 {
     private readonly IFavoriteService _favoriteService;
@@ -18,6 +19,7 @@ public class FavoritesController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<CatalogPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 24,
@@ -32,6 +34,9 @@ public class FavoritesController : ControllerBase
     }
 
     [HttpPut("{listingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Add(Guid listingId, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -48,6 +53,7 @@ public class FavoritesController : ControllerBase
     }
 
     [HttpDelete("{listingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(Guid listingId, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
