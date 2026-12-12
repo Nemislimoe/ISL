@@ -120,13 +120,20 @@ public class ListingService : IListingService
         if (listing is null)
             return ListingResult.Fail(ListingError.NotFound);
 
-        if (listing.Status != ListingStatus.Published)
+        var now = DateTime.UtcNow;
+
+        // умова в самому UPDATE: паралельне замовлення могло щойно зарезервувати товар
+        var updated = await _db.Listings
+            .Where(l => l.Id == listingId && l.SellerId == sellerId && l.Status == ListingStatus.Published)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(l => l.Status, ListingStatus.Archived)
+                .SetProperty(l => l.UpdatedAt, now), ct);
+
+        if (updated == 0)
             return ListingResult.Fail(ListingError.NotEditable);
 
         listing.Status = ListingStatus.Archived;
-        listing.UpdatedAt = DateTime.UtcNow;
-
-        await _db.SaveChangesAsync(ct);
+        listing.UpdatedAt = now;
 
         return ListingResult.Ok(ToDto(listing));
     }
