@@ -191,7 +191,7 @@ public class AuthService(
         return LoginResult.Success(accessToken, refreshToken);
     }
 
-    public async Task<LoginResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+        public async Task<LoginResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
     {
         const string invalid = "Недійсний refresh-токен.";
 
@@ -212,8 +212,10 @@ public class AuthService(
             var active = await db.RefreshTokens
                 .Where(t => t.UserId == stored.UserId && t.RevokedAt == null)
                 .ToListAsync(ct);
+
             foreach (var t in active)
                 t.RevokedAt = now;
+
             await db.SaveChangesAsync(ct);
             return LoginResult.Failure(invalid);
         }
@@ -239,10 +241,21 @@ public class AuthService(
             ExpiresAt = now + (stored.ExpiresAt - stored.CreatedAt)
         };
 
-        stored.RevokedAt = now;
-        stored.ReplacedByTokenId = newEntity.Id;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // умова в самому UPDATE: паралельний запит міг щойно погасити цей токен
+        var revoked = await db.RefreshTokens
+            .Where(t => t.Id == stored.Id && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.RevokedAt, now)
+                .SetProperty(t => t.ReplacedByTokenId, newEntity.Id), ct);
+
+        if (revoked == 0)
+            return LoginResult.Failure(invalid);
+
         db.RefreshTokens.Add(newEntity);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return LoginResult.Success(accessToken, newRefresh);
     }
