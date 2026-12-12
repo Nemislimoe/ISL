@@ -2,10 +2,11 @@
 using System.Net.Mail;
 using ISL.Application.Abstractions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace ISL.Infrastructure.Email;
 
-public class SmtpEmailSender(IConfiguration configuration) : IEmailSender
+public class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEmailSender> logger) : IEmailSender
 {
     public async Task SendAsync(string toEmail, string subject, string body, CancellationToken ct = default)
     {
@@ -24,6 +25,13 @@ public class SmtpEmailSender(IConfiguration configuration) : IEmailSender
             Body = body
         };
 
-        await client.SendMailAsync(message, ct);
+        try
+        {
+            await client.SendMailAsync(message, ct);
+        }
+        catch (SmtpException ex)
+        {
+            logger.LogError(ex, "Не вдалося надіслати лист.");
+        }
     }
 }

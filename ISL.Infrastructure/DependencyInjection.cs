@@ -35,7 +35,7 @@ public static class DependencyInjection
             var config = sp.GetRequiredService<IConfiguration>();
             return string.IsNullOrWhiteSpace(config["Email:Username"])
                 ? ActivatorUtilities.CreateInstance<ConsoleEmailSender>(sp)
-                : new SmtpEmailSender(config);
+                : ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp);
         });
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<ITokenService, TokenService>();
