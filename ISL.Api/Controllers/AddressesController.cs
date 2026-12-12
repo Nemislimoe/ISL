@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me/addresses")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class AddressesController : ControllerBase
 {
     private readonly IDeliveryAddressService _addressService;
@@ -17,6 +18,7 @@ public class AddressesController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<List<DeliveryAddressDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -26,6 +28,8 @@ public class AddressesController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<DeliveryAddressDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(SaveDeliveryAddressRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -37,6 +41,9 @@ public class AddressesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [ProducesResponseType<DeliveryAddressDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(Guid id, SaveDeliveryAddressRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -48,6 +55,8 @@ public class AddressesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

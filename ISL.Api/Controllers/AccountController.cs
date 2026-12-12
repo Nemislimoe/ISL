@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class AccountController : ControllerBase
 {
     private readonly IAccountService _accountService;
@@ -17,6 +18,10 @@ public class AccountController : ControllerBase
     }
 
     [HttpPost("delete")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(DeleteAccountRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

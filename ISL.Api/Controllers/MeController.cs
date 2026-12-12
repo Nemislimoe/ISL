@@ -7,6 +7,7 @@ namespace ISL.Api.Controllers;
 [ApiController]
 [Route("api/me")]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class MeController : ControllerBase
 {
     private const long MaxAvatarBytes = 5 * 1024 * 1024;
@@ -19,6 +20,8 @@ public class MeController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<ProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -30,6 +33,9 @@ public class MeController : ControllerBase
     }
 
     [HttpPut]
+    [ProducesResponseType<ProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(UpdateProfileRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -41,6 +47,10 @@ public class MeController : ControllerBase
     }
 
     [HttpPost("avatar")]
+    [ProducesResponseType<ProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [RequestSizeLimit(MaxAvatarBytes + 1024 * 1024)]
     public async Task<IActionResult> UploadAvatar(IFormFile? file, CancellationToken ct)
     {
@@ -64,6 +74,8 @@ public class MeController : ControllerBase
     }
 
     [HttpDelete("avatar")]
+    [ProducesResponseType<ProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteAvatar(CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -75,6 +87,9 @@ public class MeController : ControllerBase
     }
 
     [HttpPost("change-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
