@@ -15,6 +15,7 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 
@@ -76,6 +77,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
     string[] errors = problem.Status switch
     {
         429 => ["Забагато спроб. Спробуйте за хвилину."],
+        413 => ["Запит завеликий."],
         500 => ["Внутрішня помилка сервера."],
         _ => []
     };
@@ -110,7 +112,12 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 await RoleSeeder.SeedAsync(app.Services);
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException bad
+        ? bad.StatusCode
+        : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment()) {
