@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<ISL.Application.Auth.PasswordResetService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IListingService, ListingService>();
         services.AddScoped<ICatalogService, CatalogService>();

@@ -11,6 +11,7 @@ public interface IAppDbContext
     DatabaseFacade Database { get; }
     DbSet<DeliveryAddress> DeliveryAddresses { get; }
     DbSet<EmailVerificationCode> EmailVerificationCodes { get; }
+    DbSet<PasswordResetCode> PasswordResetCodes { get; }
     DbSet<Favorite> Favorites { get; }
     DbSet<Listing> Listings { get; }
     DbSet<ListingImage> ListingImages { get; }
