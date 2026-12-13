@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+      <UserSecretsId>8330fc57-dec5-44cc-89e8-406cc54b1d0f</UserSecretsId>
+  </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.*" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.*">
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+          <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Scalar.AspNetCore" Version="3.0.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\ISL.Application\ISL.Application.csproj" />
+      <ProjectReference Include="..\ISL.Infrastructure\ISL.Infrastructure.csproj" />
+    </ItemGroup>
+
+</Project>
